@@ -282,6 +282,8 @@
 
     function enterLobby(user) {
       currentUser = user;
+      sessionStorage.removeItem('go_roomId');
+      sessionStorage.removeItem('covay_match');
       document.getElementById('authCard').style.display = 'none';
       document.getElementById('lobbyWrap').style.display = 'flex';
       updateProfileUI(user);
@@ -329,13 +331,32 @@
     function logout() {
       localStorage.removeItem('covay_user');
       localStorage.removeItem('covay_creds');
+      sessionStorage.removeItem('go_roomId');
+      sessionStorage.removeItem('covay_match');
       location.reload();
     }
 
     // Sự kiện Socket.IO
+    socket.on('connect', () => {
+      if (currentUser && currentUser.username) {
+        socket.emit('auth_user', { username: currentUser.username });
+      }
+    });
+
     socket.on('online_users', (list) => {
       const container = document.getElementById('onlineList');
-      const others = list.filter(u => !currentUser || u.username.toLowerCase() !== currentUser.username.toLowerCase());
+      // Lọc bỏ chính mình và gộp trùng nếu 1 tài khoản mở nhiều tab/kết nối treo
+      const seen = new Set();
+      const others = [];
+      for (const u of list) {
+        const key = String(u.username || '').trim().toLowerCase();
+        if (!key) continue;
+        if (currentUser && key === currentUser.username.trim().toLowerCase()) continue;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        others.push(u);
+      }
+
       if (!others.length) {
         container.innerHTML = '<div style="color:#9ca3af;font-size:14px;">Hiện chưa có kỳ thủ khác đang online.</div>';
         return;
@@ -441,7 +462,8 @@
       return String(str).replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
     }
 
-    window.addEventListener('DOMContentLoaded', async () => {
+    // Hỗ trợ cả load bình thường lẫn nút Back / bfcache khi từ index1.html quay về sảnh
+    async function restoreSessionAndLobby() {
       const savedCreds = localStorage.getItem('covay_creds');
       if (savedCreds) {
         try {
@@ -456,8 +478,26 @@
           const data = await res.json();
           if (res.ok && data.ok) {
             enterLobby(data.user);
+            return;
           }
         } catch (e) {}
+      }
+      const savedUserRaw = localStorage.getItem('covay_user');
+      if (savedUserRaw) {
+        try {
+          const user = JSON.parse(savedUserRaw);
+          if (user && user.username) {
+            enterLobby(user);
+          }
+        } catch (e) {}
+      }
+    }
+
+    window.addEventListener('DOMContentLoaded', restoreSessionAndLobby);
+    window.addEventListener('pageshow', (event) => {
+      if (event.persisted || (currentUser && currentUser.username)) {
+        socket.emit('leave_room');
+        restoreSessionAndLobby();
       }
     });
   </script>
