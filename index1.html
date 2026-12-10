@@ -3,104 +3,96 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Cờ Vây Trực Tuyến</title>
+  <title>Bàn Cờ Vây Trực Tuyến</title>
   <script src="/socket.io/socket.io.js"></script>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
     body {
-      background: #14171d;
+      background: #13151a;
       color: #f1f5f9;
       min-height: 100vh;
       display: flex;
       flex-direction: column;
       align-items: center;
-      padding: 14px;
-      gap: 14px;
+      padding: 12px;
+      gap: 12px;
     }
-    /* Thanh HUD đúng phong cách bàn cờ cũ */
-    .hud-wrapper {
+    .hud {
       width: 100%;
       max-width: 960px;
-      background: #1d2129;
-      border: 1px solid #2e3440;
+      background: #1e2128;
+      border: 1px solid #2e333f;
       border-radius: 12px;
-      padding: 12px 18px;
-      box-shadow: 0 8px 24px rgba(0,0,0,0.45);
+      padding: 12px 16px;
       display: flex;
-      flex-direction: column;
+      flex-wrap: wrap;
+      justify-content: space-between;
       align-items: center;
       gap: 10px;
     }
-    .hud-top {
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: center;
-      align-items: center;
-      gap: 12px;
-      width: 100%;
-    }
-    .hud-pill {
-      background: #15181e;
-      border: 1px solid #2e3440;
-      border-radius: 8px;
-      padding: 7px 14px;
-      font-size: 14px;
-      font-weight: 600;
+    .player-card {
       display: flex;
       align-items: center;
-      gap: 8px;
-      color: #e2e8f0;
+      gap: 10px;
+      background: #16181d;
+      padding: 8px 14px;
+      border-radius: 10px;
+      border: 2px solid transparent;
     }
-    .hud-pill.active-turn {
+    .player-card.active {
       border-color: #f59e0b;
-      box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.35);
-      background: #232018;
+      background: #221f18;
     }
-    .hud-mode {
-      border-color: #b45309;
+    .stone-icon {
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      display: inline-block;
+      flex-shrink: 0;
+    }
+    .stone-black { background: radial-gradient(circle at 30% 30%, #4b5563, #090a0f); border: 1px solid #6b7280; }
+    .stone-white { background: radial-gradient(circle at 30% 30%, #ffffff, #cbd5e1); border: 1px solid #94a3b8; }
+    .timer-box {
+      font-size: 20px;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
       color: #fbbf24;
+      background: #0f1115;
+      padding: 4px 10px;
+      border-radius: 6px;
     }
-    .dot-black {
-      width: 14px; height: 14px; border-radius: 50%;
-      background: radial-gradient(circle at 30% 30%, #4b5563, #09090b);
-      border: 1px solid #6b7280;
-      display: inline-block;
-    }
-    .dot-white {
-      width: 14px; height: 14px; border-radius: 50%;
-      background: radial-gradient(circle at 30% 30%, #ffffff, #cbd5e1);
-      border: 1px solid #94a3b8;
-      display: inline-block;
-    }
-    .hud-actions {
+    .controls {
       display: flex;
       flex-wrap: wrap;
-      justify-content: center;
+      gap: 8px;
       align-items: center;
-      gap: 10px;
     }
     .btn {
-      padding: 7px 16px;
+      padding: 9px 14px;
       border: none;
-      border-radius: 7px;
+      border-radius: 8px;
       font-size: 14px;
       font-weight: 700;
       cursor: pointer;
-      transition: opacity 0.15s, transform 0.1s;
+      color: #fff;
+      transition: opacity 0.15s;
     }
-    .btn:hover { opacity: 0.92; }
-    .btn:active { transform: scale(0.98); }
-    .btn-pass { background: #eab308; color: #111827; }
-    .btn-resign { background: #ef4444; color: #ffffff; }
-    .btn-lobby { background: #374151; color: #f3f4f6; }
-
-    /* Bàn cờ gỗ vân ngang + tọa độ 4 cạnh giống hệt ảnh 2 */
-    .board-frame {
-      background: #c89d66;
-      padding: 10px;
-      border-radius: 6px;
-      box-shadow: 0 14px 36px rgba(0,0,0,0.65);
-      border: 3px solid #6e4720;
+    .btn:hover { opacity: 0.9; }
+    .btn-amber { background: #d97706; }
+    .btn-red { background: #dc2626; }
+    .btn-gray { background: #374151; }
+    .status-bar {
+      font-size: 15px;
+      font-weight: 700;
+      color: #38bdf8;
+      text-align: center;
+    }
+    .board-container {
+      background: #deb887;
+      padding: 14px;
+      border-radius: 12px;
+      box-shadow: 0 12px 35px rgba(0,0,0,0.6);
+      border: 4px solid #8b5a2b;
       display: flex;
       justify-content: center;
       align-items: center;
@@ -111,8 +103,7 @@
       cursor: pointer;
       touch-action: manipulation;
     }
-
-    /* Bảng thông báo kết quả trận đấu */
+    /* Modal kết quả trận đấu */
     .modal-overlay {
       position: fixed;
       inset: 0;
@@ -133,56 +124,52 @@
       text-align: center;
     }
     .modal-box h2 { color: #f59e0b; font-size: 24px; margin-bottom: 10px; }
-    .modal-box p { color: #e2e8f0; font-size: 15px; margin-bottom: 20px; line-height: 1.5; }
+    .modal-box p { color: #e2e8f0; font-size: 16px; margin-bottom: 20px; line-height: 1.5; }
   </style>
 </head>
 <body>
 
-  <!-- THANH HUD GIAO DIỆN BÀN CỜ CŨ -->
-  <div class="hud-wrapper">
-    <div class="hud-top">
-      <div class="hud-pill" id="turnIndicator">
-        <span class="dot-black" id="turnDot"></span>
-        <span id="turnText">Lượt Đen</span>
+  <div class="hud">
+    <div class="player-card active" id="cardBlack">
+      <span class="stone-icon stone-black"></span>
+      <div>
+        <div style="font-weight:700;" id="nameBlack">Quân Đen</div>
+        <div style="font-size:12px;color:#9ca3af;">Tù binh: <span id="capBlack">0</span></div>
       </div>
-
-      <div class="hud-pill hud-mode" id="modeInfo">
-        Bàn 9x9 (5 phút)
-      </div>
-
-      <div class="hud-pill active-turn" id="pillBlack">
-        <span class="dot-black"></span>
-        <span id="labelBlack">Đen: 05:00</span>
-      </div>
-
-      <div class="hud-pill" id="pillWhite">
-        <span class="dot-white"></span>
-        <span id="labelWhite">Trắng: 05:00</span>
-      </div>
-
-      <div class="hud-pill" id="captureInfo">
-        Tù binh — Đen: 0 | Trắng: 0
-      </div>
+      <div class="timer-box" id="timerBlack">00:00</div>
     </div>
 
-    <div class="hud-actions">
-      <button class="btn btn-pass" onclick="passTurn()">Bỏ Lượt (Pass)</button>
-      <button class="btn btn-resign" onclick="resignGame()">Đầu Hàng</button>
-      <button class="btn btn-lobby" onclick="backToLobby()">Về Sảnh</button>
+    <div style="text-align:center;">
+      <div class="status-bar" id="turnStatus">Lượt Quân Đen</div>
+      <div style="font-size:12px;color:#9ca3af;margin-top:2px;" id="matchInfo">Bàn 9x9 • 5 phút</div>
+    </div>
+
+    <div class="player-card" id="cardWhite">
+      <span class="stone-icon stone-white"></span>
+      <div>
+        <div style="font-weight:700;" id="nameWhite">Quân Trắng</div>
+        <div style="font-size:12px;color:#9ca3af;">Tù binh: <span id="capWhite">0</span></div>
+      </div>
+      <div class="timer-box" id="timerWhite">00:00</div>
     </div>
   </div>
 
-  <!-- KHUNG BÀN CỜ GỖ CŨ CÓ TỌA ĐỘ 4 CẠNH -->
-  <div class="board-frame">
+  <div class="controls">
+    <button class="btn btn-amber" id="btnPass" onclick="passTurn()">Bỏ Lượt (Pass)</button>
+    <button class="btn btn-red" id="btnResign" onclick="resignGame()">Đầu Hàng</button>
+    <button class="btn btn-gray" onclick="backToLobby()">Về Sảnh Chính</button>
+  </div>
+
+  <div class="board-container">
     <canvas id="goCanvas"></canvas>
   </div>
 
-  <!-- MODAL KẾT QUẢ TRẬN ĐẤU -->
+  <!-- Bảng thông báo kết thúc trận & quay về sảnh -->
   <div class="modal-overlay" id="resultModal">
     <div class="modal-box">
       <h2 id="resultTitle">Kết Thúc Trận Đấu</h2>
       <p id="resultDesc"></p>
-      <button class="btn btn-pass" style="width:100%;padding:12px;font-size:15px;" onclick="backToLobby()">Quay Về Sảnh Chính</button>
+      <button class="btn btn-amber" style="width:100%;font-size:16px;" onclick="backToLobby()">Quay Về Sảnh Chính</button>
     </div>
   </div>
 
@@ -190,7 +177,7 @@
     const socket = io();
 
     // ==========================================
-    // 1. ĐỌC THAM SỐ TRẬN ĐẤU TỪ URL & SESSION
+    // 1. ĐỌC CHÍNH XÁC KÍCH THƯỚC & THỜI GIAN TỪ URL / SESSION
     // ==========================================
     const params = new URLSearchParams(window.location.search);
     let savedMatch = {};
@@ -199,33 +186,32 @@
     try { meUser = JSON.parse(localStorage.getItem('covay_user') || '{}'); } catch (e) {}
 
     const roomId = params.get('room') || savedMatch.roomId || null;
-    const myColor = params.get('color') || savedMatch.color || 'black';
+    const myColor = params.get('color') || savedMatch.color || 'black'; // 'black' | 'white'
     const opponentName = params.get('opponent') || savedMatch.opponent || 'Đối Thủ';
     const myName = meUser.username || 'Bạn';
 
+    // Đọc kích thước bàn cờ (9, 13, 19)
     const rawSize = Number(params.get('size') || savedMatch.size);
     const BOARD_SIZE = [9, 13, 19].includes(rawSize) ? rawSize : 9;
 
+    // Đọc thời gian theo PHÚT và nhân 60 để ra GIÂY (tuyệt đối không để nhầm thành 8 giây!)
     const rawMinutes = Number(params.get('time') || savedMatch.timeMinutes);
-    const TIME_MINUTES = (rawMinutes > 0) ? rawMinutes : 5;
+    const TIME_MINUTES = (rawMinutes > 0) ? rawMinutes : 8;
     const INITIAL_SECONDS = Math.round(TIME_MINUTES * 60);
 
+    // Gán tên người chơi theo màu quân
     const blackPlayerName = (myColor === 'black') ? myName : opponentName;
     const whitePlayerName = (myColor === 'white') ? myName : opponentName;
 
-    function formatTimeLabel(minutes) {
-      if (minutes === 60) return '1 tiếng';
-      if (minutes === 120) return '2 tiếng';
-      return `${minutes} phút`;
-    }
-
-    document.getElementById('modeInfo').textContent = `Bàn ${BOARD_SIZE}x${BOARD_SIZE} (${formatTimeLabel(TIME_MINUTES)})`;
+    document.getElementById('nameBlack').textContent = `${blackPlayerName} (Đen)`;
+    document.getElementById('nameWhite').textContent = `${whitePlayerName} (Trắng)`;
+    document.getElementById('matchInfo').textContent = `Bàn ${BOARD_SIZE}x${BOARD_SIZE} • ${TIME_MINUTES} phút/bên`;
 
     // ==========================================
-    // 2. TRẠNG THÁI VÁN ĐẤU & ĐỒNG HỒ ĐẾM NGƯỢC
+    // 2. TRẠNG THÁI BÀN CỜ & ĐỒNG HỒ ĐẾM NGƯỢC
     // ==========================================
-    let board = Array.from({ length: BOARD_SIZE }, () => Array(BOARD_SIZE).fill(0));
-    let currentTurn = 1; // 1: Đen, 2: Trắng
+    let board = Array.from({ length: BOARD_SIZE }, () => Array(BOARD_SIZE).fill(0)); // 0: trống, 1: đen, 2: trắng
+    let currentTurn = 1; // 1: đen, 2: trắng
     let timeBlack = INITIAL_SECONDS;
     let timeWhite = INITIAL_SECONDS;
     let capturesBlack = 0;
@@ -235,40 +221,32 @@
     let koPoint = null;
     let gameOver = false;
 
-    function formatClock(sec) {
+    function formatTime(sec) {
       const s = Math.max(0, Math.floor(sec));
-      const h = Math.floor(s / 3600);
-      const m = Math.floor((s % 3600) / 60);
+      const m = Math.floor(s / 60);
       const r = s % 60;
-      if (h > 0) {
-        return `${h}:${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
-      }
       return `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
     }
 
     function updateHUD() {
-      document.getElementById('labelBlack').textContent = `Đen (${blackPlayerName}): ${formatClock(timeBlack)}`;
-      document.getElementById('labelWhite').textContent = `Trắng (${whitePlayerName}): ${formatClock(timeWhite)}`;
-      document.getElementById('captureInfo').textContent = `Tù binh — Đen: ${capturesBlack} | Trắng: ${capturesWhite}`;
+      document.getElementById('timerBlack').textContent = formatTime(timeBlack);
+      document.getElementById('timerWhite').textContent = formatTime(timeWhite);
+      document.getElementById('capBlack').textContent = capturesBlack;
+      document.getElementById('capWhite').textContent = capturesWhite;
 
-      const pillBlack = document.getElementById('pillBlack');
-      const pillWhite = document.getElementById('pillWhite');
-      pillBlack.classList.toggle('active-turn', currentTurn === 1 && !gameOver);
-      pillWhite.classList.toggle('active-turn', currentTurn === 2 && !gameOver);
+      const cardB = document.getElementById('cardBlack');
+      const cardW = document.getElementById('cardWhite');
+      cardB.classList.toggle('active', currentTurn === 1 && !gameOver);
+      cardW.classList.toggle('active', currentTurn === 2 && !gameOver);
 
-      const turnDot = document.getElementById('turnDot');
-      const turnText = document.getElementById('turnText');
-      if (gameOver) {
-        turnText.textContent = 'Đã kết thúc';
-      } else if (currentTurn === 1) {
-        turnDot.className = 'dot-black';
-        turnText.textContent = (myColor === 'black') ? 'Lượt Đen (Bạn)' : `Lượt Đen (${blackPlayerName})`;
-      } else {
-        turnDot.className = 'dot-white';
-        turnText.textContent = (myColor === 'white') ? 'Lượt Trắng (Bạn)' : `Lượt Trắng (${whitePlayerName})`;
+      if (!gameOver) {
+        const turnName = currentTurn === 1 ? `Lượt Quân Đen (${blackPlayerName})` : `Lượt Quân Trắng (${whitePlayerName})`;
+        const isMyTurn = (currentTurn === 1 && myColor === 'black') || (currentTurn === 2 && myColor === 'white');
+        document.getElementById('turnStatus').textContent = isMyTurn ? `${turnName} - Tới lượt bạn!` : `${turnName} - Chờ đối thủ...`;
       }
     }
 
+    // Đồng hồ đếm ngược mỗi 1 giây
     const timerInterval = setInterval(() => {
       if (gameOver) return;
       if (currentTurn === 1) {
@@ -276,7 +254,7 @@
         if (timeBlack <= 0) {
           timeBlack = 0;
           updateHUD();
-          finishGame(whitePlayerName, blackPlayerName, `${blackPlayerName} (Đen) đã hết thời gian! ${whitePlayerName} (Trắng) thắng.`);
+          finishGame(whitePlayerName, blackPlayerName, `${blackPlayerName} (Đen) đã hết giờ! ${whitePlayerName} (Trắng) giành chiến thắng.`);
           return;
         }
       } else {
@@ -284,7 +262,7 @@
         if (timeWhite <= 0) {
           timeWhite = 0;
           updateHUD();
-          finishGame(blackPlayerName, whitePlayerName, `${whitePlayerName} (Trắng) đã hết thời gian! ${blackPlayerName} (Đen) thắng.`);
+          finishGame(blackPlayerName, whitePlayerName, `${whitePlayerName} (Trắng) đã hết giờ! ${blackPlayerName} (Đen) giành chiến thắng.`);
           return;
         }
       }
@@ -292,40 +270,20 @@
     }, 1000);
 
     // ==========================================
-    // 3. VẼ BÀN CỜ GỖ CŨ + CHỮ CÁI A-T & SỐ 1-19 Ở 4 CẠNH
+    // 3. VẼ BÀN CỜ & XỬ LÝ LUẬT CỜ VÂY
     // ==========================================
     const canvas = document.getElementById('goCanvas');
     const ctx = canvas.getContext('2d');
-    let cellSize = 32;
-    let margin = 34;
-
-    // Tạo texture vân gỗ tự nhiên giống bàn cờ cũ
-    function createWoodPattern() {
-      const off = document.createElement('canvas');
-      off.width = 256;
-      off.height = 256;
-      const octx = off.getContext('2d');
-      octx.fillStyle = '#cf9f63';
-      octx.fillRect(0, 0, 256, 256);
-
-      for (let y = 0; y < 256; y += 2) {
-        const wave = Math.sin(y * 0.08) * 6;
-        octx.fillStyle = (y % 4 === 0) ? 'rgba(139, 90, 43, 0.09)' : 'rgba(255, 228, 181, 0.07)';
-        octx.fillRect(0, y + wave * 0.2, 256, 1.5);
-      }
-      return ctx.createPattern(off, 'repeat');
-    }
-
-    let woodPattern = null;
+    let cellSize = 36;
+    let padding = 28;
 
     function resizeCanvas() {
-      const maxDim = Math.min(window.innerWidth - 42, window.innerHeight - 170, 680);
-      margin = Math.max(28, Math.floor(maxDim * 0.058));
-      cellSize = Math.floor((maxDim - margin * 2) / (BOARD_SIZE - 1));
-      const total = margin * 2 + cellSize * (BOARD_SIZE - 1);
+      const maxDim = Math.min(window.innerWidth - 48, window.innerHeight - 210, 660);
+      padding = Math.max(22, Math.floor(maxDim * 0.055));
+      cellSize = Math.floor((maxDim - padding * 2) / (BOARD_SIZE - 1));
+      const total = padding * 2 + cellSize * (BOARD_SIZE - 1);
       canvas.width = total;
       canvas.height = total;
-      woodPattern = createWoodPattern();
       drawBoard();
     }
 
@@ -336,108 +294,65 @@
       return [];
     }
 
-    // Chữ cái cột chuẩn Cờ Vây (bỏ chữ I: A, B, C, D, E, F, G, H, J, K, L, M, N, O, P, Q, R, S, T)
-    const COL_LETTERS = "ABCDEFGHJKLMNOPQRST";
-
     function drawBoard() {
       ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-      // Nền gỗ
-      ctx.fillStyle = woodPattern || '#cf9f63';
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-      // Vẽ tọa độ 4 cạnh (Trên, Dưới, Trái, Phải) giống hệt ảnh 2
-      ctx.fillStyle = '#2b1b0e';
-      const fontSize = Math.max(10, Math.min(13, Math.floor(cellSize * 0.38)));
-      ctx.font = `bold ${fontSize}px Arial, sans-serif`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-
-      const boardEnd = margin + (BOARD_SIZE - 1) * cellSize;
-      const offsetCoord = Math.max(14, margin * 0.52);
-
+      // Lưới
+      ctx.strokeStyle = '#3e2723';
+      ctx.lineWidth = 1.2;
       for (let i = 0; i < BOARD_SIZE; i++) {
-        const pos = margin + i * cellSize;
-        const letter = COL_LETTERS[i] || '';
-        const rowNum = String(BOARD_SIZE - i);
-
-        // Hàng chữ trên & dưới
-        ctx.fillText(letter, pos, margin - offsetCoord);
-        ctx.fillText(letter, pos, boardEnd + offsetCoord);
-
-        // Cột số trái & phải
-        ctx.fillText(rowNum, margin - offsetCoord, pos);
-        ctx.fillText(rowNum, boardEnd + offsetCoord, pos);
-      }
-
-      // Đường kẻ lưới
-      ctx.strokeStyle = '#2b1b0e';
-      ctx.lineWidth = 1.15;
-      for (let i = 0; i < BOARD_SIZE; i++) {
-        const pos = margin + i * cellSize;
+        const pos = padding + i * cellSize;
         ctx.beginPath();
-        ctx.moveTo(margin, pos);
-        ctx.lineTo(boardEnd, pos);
+        ctx.moveTo(padding, pos);
+        ctx.lineTo(padding + (BOARD_SIZE - 1) * cellSize, pos);
         ctx.stroke();
 
         ctx.beginPath();
-        ctx.moveTo(pos, margin);
-        ctx.lineTo(pos, boardEnd);
+        ctx.moveTo(pos, padding);
+        ctx.lineTo(pos, padding + (BOARD_SIZE - 1) * cellSize);
         ctx.stroke();
       }
-
-      // Viền ngoài bàn cờ đậm hơn một chút
-      ctx.lineWidth = 1.8;
-      ctx.strokeRect(margin, margin, boardEnd - margin, boardEnd - margin);
 
       // Điểm sao Hoshi
-      ctx.fillStyle = '#1f1209';
+      ctx.fillStyle = '#2b1b17';
       for (const [sx, sy] of getStarPoints(BOARD_SIZE)) {
         ctx.beginPath();
-        ctx.arc(margin + sx * cellSize, margin + sy * cellSize, Math.max(3, cellSize * 0.11), 0, Math.PI * 2);
+        ctx.arc(padding + sx * cellSize, padding + sy * cellSize, Math.max(3, cellSize * 0.11), 0, Math.PI * 2);
         ctx.fill();
       }
 
-      // Vẽ quân cờ (có bóng đổ nhẹ + chấm đỏ ở tâm quân vừa đánh giống hệt ảnh 2)
+      // Quân cờ
       const radius = cellSize * 0.45;
       for (let y = 0; y < BOARD_SIZE; y++) {
         for (let x = 0; x < BOARD_SIZE; x++) {
           const val = board[y][x];
           if (!val) continue;
-          const cx = margin + x * cellSize;
-          const cy = margin + y * cellSize;
+          const cx = padding + x * cellSize;
+          const cy = padding + y * cellSize;
 
-          // Bóng đổ quân cờ
-          ctx.beginPath();
-          ctx.arc(cx + 1.8, cy + 2.2, radius, 0, Math.PI * 2);
-          ctx.fillStyle = 'rgba(0, 0, 0, 0.32)';
-          ctx.fill();
-
-          // Thân quân cờ
           ctx.beginPath();
           ctx.arc(cx, cy, radius, 0, Math.PI * 2);
-          const grad = ctx.createRadialGradient(cx - radius * 0.32, cy - radius * 0.32, radius * 0.08, cx, cy, radius);
+          const grad = ctx.createRadialGradient(cx - radius * 0.3, cy - radius * 0.3, radius * 0.1, cx, cy, radius);
           if (val === 1) {
-            grad.addColorStop(0, '#4b5563');
-            grad.addColorStop(0.4, '#18181b');
-            grad.addColorStop(1, '#050507');
+            grad.addColorStop(0, '#52525b');
+            grad.addColorStop(1, '#09090b');
           } else {
             grad.addColorStop(0, '#ffffff');
-            grad.addColorStop(0.75, '#f1f5f9');
             grad.addColorStop(1, '#cbd5e1');
           }
           ctx.fillStyle = grad;
           ctx.fill();
-          ctx.strokeStyle = val === 1 ? '#000000' : '#94a3b8';
-          ctx.lineWidth = 0.8;
+          ctx.strokeStyle = val === 1 ? '#000' : '#94a3b8';
+          ctx.lineWidth = 1;
           ctx.stroke();
 
-          // Chấm đỏ đánh dấu nước đi cuối cùng (giống hệt ảnh 2)
+          // Đánh dấu nước đi cuối
           if (lastMove && lastMove.x === x && lastMove.y === y) {
             ctx.beginPath();
-            ctx.arc(cx, cy, Math.max(2.8, radius * 0.22), 0, Math.PI * 2);
-            ctx.fillStyle = '#ef4444';
-            ctx.fill();
+            ctx.arc(cx, cy, radius * 0.32, 0, Math.PI * 2);
+            ctx.strokeStyle = val === 1 ? '#f59e0b' : '#dc2626';
+            ctx.lineWidth = 2;
+            ctx.stroke();
           }
         }
       }
@@ -457,7 +372,8 @@
         visited.add(key);
         stones.push([x, y]);
 
-        for (const [dx, dy] of [[1,0],[-1,0],[0,1],[0,-1]]) {
+        const dirs = [[1,0],[-1,0],[0,1],[0,-1]];
+        for (const [dx, dy] of dirs) {
           const nx = x + dx, ny = y + dy;
           if (nx < 0 || ny < 0 || nx >= BOARD_SIZE || ny >= BOARD_SIZE) continue;
           if (b[ny][nx] === 0) {
@@ -494,9 +410,11 @@
         }
       }
 
+      // Kiểm tra tự sát
       const myGrp = getGroupAndLiberties(temp, x, y);
       if (myGrp.liberties === 0) return false;
 
+      // Luật Ko
       if (capturedList.length === 1 && myGrp.stones.length === 1) {
         koPoint = { x: capturedList[0][0], y: capturedList[0][1] };
       } else {
@@ -534,14 +452,14 @@
       const rect = canvas.getBoundingClientRect();
       const clickX = e.clientX - rect.left;
       const clickY = e.clientY - rect.top;
-      const gx = Math.round((clickX - margin) / cellSize);
-      const gy = Math.round((clickY - margin) / cellSize);
+      const gx = Math.round((clickX - padding) / cellSize);
+      const gy = Math.round((clickY - padding) / cellSize);
 
       tryPlaceStone(gx, gy, myTurnNum, true);
     });
 
     // ==========================================
-    // 4. BỎ LƯỢT, ĐẦU HÀNG & QUAY VỀ SẢNH
+    // 4. BỎ LƯỢT (PASS), ĐẦU HÀNG & KẾT THÚC TRẬN
     // ==========================================
     function passTurn() {
       if (gameOver) return;
@@ -563,6 +481,7 @@
     }
 
     function evaluateScoreAndFinish() {
+      // Đếm quân + tù binh + komi 6.5 cho Trắng
       let blackScore = capturesBlack;
       let whiteScore = capturesWhite + 6.5;
       for (let y = 0; y < BOARD_SIZE; y++) {
@@ -578,6 +497,7 @@
       }
     }
 
+    // Bấm Đầu Hàng -> Xử thua ngay lập tức & hiện bảng kết quả để về Sảnh Chính
     function resignGame() {
       if (gameOver) {
         backToLobby();
@@ -597,11 +517,13 @@
       clearInterval(timerInterval);
       updateHUD();
 
+      document.getElementById('turnStatus').textContent = "Trận đấu đã kết thúc";
       document.getElementById('resultTitle').textContent =
         (winnerUsername.toLowerCase() === myName.toLowerCase()) ? "CHIẾN THẮNG! (+1 Điểm)" : "THẤT BẠI (-1 Điểm)";
       document.getElementById('resultDesc').textContent = reasonText;
       document.getElementById('resultModal').style.display = 'flex';
 
+      // Báo kết quả lên server để cộng/trừ Rank vĩnh viễn
       socket.emit('report_match_result', {
         roomId,
         winnerUsername,
@@ -616,7 +538,7 @@
     }
 
     // ==========================================
-    // 5. ĐỒNG BỘ SOCKET.IO VỚI ĐỐI THỦ
+    // 5. NHẬN TÍN HIỆU TỪ ĐỐI THỦ QUA SOCKET.IO
     // ==========================================
     if (roomId) {
       socket.emit('join_room', { roomId, username: myName });

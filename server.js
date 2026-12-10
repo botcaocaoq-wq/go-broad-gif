@@ -11,7 +11,14 @@ const io = new Server(server, {
 });
 
 app.use(express.json());
+
+// Phục vụ đồng thời cả thư mục gốc (chứa rank/, sound.mp3) và thư mục wwwroot/ (chứa index.html, index1.html, index2.html, wood.png)
+const WWWROOT = path.join(__dirname, 'wwwroot');
+if (fs.existsSync(WWWROOT)) {
+  app.use(express.static(WWWROOT));
+}
 app.use(express.static(__dirname));
+app.use('/rank', express.static(path.join(__dirname, 'rank')));
 
 // ==========================================
 // 1. LƯU TRỮ BỀN VỮNG TỰ ĐỘNG TRÊN SERVER
@@ -112,7 +119,7 @@ app.post('/api/login', (req, res) => {
   const password = String(req.body.password || '').trim();
 
   if (!username || !password) {
-    return res.status(400).json({ ok: false, message: "Vui lòng nhập đầy đủ tài khoản và mật khẩu!" });
+    return res.status(400).json({ ok: false, message: "Vui lòng nhập tài khoản và mật khẩu!" });
   }
 
   const key = username.toLowerCase();
@@ -147,8 +154,8 @@ app.get('/api/leaderboard', (req, res) => {
 // ==========================================
 // 3. SOCKET.IO - SẢNH CHỜ, THÁCH ĐẤU & PHÒNG ĐẤU
 // ==========================================
-const onlineUsers = new Map(); // socket.id -> { username, roomId }
-const rooms = new Map();       // roomId -> { id, size, timeMinutes, black, white, finished }
+const onlineUsers = new Map();
+const rooms = new Map();
 let chatHistory = [];
 
 setInterval(() => {
@@ -348,7 +355,8 @@ io.on('connection', (socket) => {
 });
 
 app.get('/', (req, res) => {
-  res.sendFile(path.join(__dirname, 'index.html'));
+  const pWww = path.join(WWWROOT, 'index.html');
+  res.sendFile(fs.existsSync(pWww) ? pWww : path.join(__dirname, 'index.html'));
 });
 
 const PORT = process.env.PORT || 3000;
