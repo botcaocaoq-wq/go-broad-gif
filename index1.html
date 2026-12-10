@@ -196,8 +196,9 @@
 
     <div class="overlay hidden" id="endOverlay">
         <h1 id="endTitle" style="font-size: 46px; margin-bottom: 8px;"></h1>
-        <p id="endReason" style="font-size: 19px; color: #ccc; margin-bottom: 24px;"></p>
-        <button onclick="exitMatch()" style="padding: 12px 26px; font-size: 16px; background: #2ecc71; color: #000;">Quay về sảnh</button>
+        <p id="endReason" style="font-size: 19px; color: #ccc; margin-bottom: 12px;"></p>
+        <p id="autoRedirectText" style="font-size: 15px; color: #f5b041; margin-bottom: 20px;">Tự động quay về sảnh sau 3 giây...</p>
+        <button onclick="exitMatch()" style="padding: 12px 26px; font-size: 16px; background: #2ecc71; color: #000;">Quay về sảnh ngay</button>
     </div>
 
     <audio id="bgmPlayer" loop></audio>
@@ -450,6 +451,7 @@
         let lastMove = null;
         let passCount = 0;
         let isGameOver = false;
+        let autoExitTimer = null;
 
         let timeLeft = { 1: INITIAL_TIME, 2: INITIAL_TIME };
         let lastTickTime = Date.now();
@@ -903,9 +905,28 @@
             titleEl.style.color = isWin ? '#2ecc71' : '#e74c3c';
             document.getElementById('endReason').innerText = reasonText;
             document.getElementById('endOverlay').classList.remove('hidden');
+
+            // Tự động đếm ngược 3 giây rồi quay về sảnh chờ
+            if (autoExitTimer) clearInterval(autoExitTimer);
+            let countdown = 3;
+            const redirectTextEl = document.getElementById('autoRedirectText');
+            if (redirectTextEl) {
+                redirectTextEl.innerText = `Tự động quay về sảnh sau ${countdown} giây...`;
+            }
+            autoExitTimer = setInterval(() => {
+                countdown--;
+                if (redirectTextEl) {
+                    redirectTextEl.innerText = `Tự động quay về sảnh sau ${Math.max(0, countdown)} giây...`;
+                }
+                if (countdown <= 0) {
+                    clearInterval(autoExitTimer);
+                    exitMatch();
+                }
+            }, 1000);
         }
 
         function exitMatch() {
+            if (autoExitTimer) clearInterval(autoExitTimer);
             socket.emit('leave_room');
             sessionStorage.removeItem('go_roomId');
             sessionStorage.removeItem('covay_match');
@@ -958,6 +979,32 @@
                 });
             }
             showEndScreen('CHIẾN THẮNG! (+1 ĐIỂM)', `Đối thủ ${loser} đã đầu hàng!`, true);
+        });
+
+        socket.on('opponent_left', (data) => {
+            if (isGameOver) return;
+            const loser = (data && data.username) ? data.username : opponent;
+            if (roomId) {
+                socket.emit('report_match_result', {
+                    roomId,
+                    winnerUsername: username,
+                    loserUsername: loser
+                });
+            }
+            showEndScreen('CHIẾN THẮNG! (+1 ĐIỂM)', `Đối thủ ${loser} đã rời phòng!`, true);
+        });
+
+        socket.on('opponent_disconnected', (data) => {
+            if (isGameOver) return;
+            const loser = (data && data.username) ? data.username : opponent;
+            if (roomId) {
+                socket.emit('report_match_result', {
+                    roomId,
+                    winnerUsername: username,
+                    loserUsername: loser
+                });
+            }
+            showEndScreen('CHIẾN THẮNG! (+1 ĐIỂM)', `Đối thủ ${loser} đã mất kết nối!`, true);
         });
 
         updateUI();
