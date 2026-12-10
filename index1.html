@@ -2,287 +2,350 @@
 <html lang="vi">
 <head>
     <meta charset="UTF-8">
-    <title>Sảnh Cờ Vây Online</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sảnh Tìm Đối Thủ - Cờ Vây Online</title>
     <style>
-        body { font-family: Arial, sans-serif; background: #1e1e24; color: #fff; display: flex; justify-content: center; padding-top: 40px; }
-        .box { background: #2b2b36; padding: 25px; border-radius: 10px; width: 420px; box-shadow: 0 6px 20px rgba(0,0,0,0.5); }
-        h2 { margin-top: 0; text-align: center; color: #f5b041; }
-        input { width: 100%; padding: 10px; margin: 8px 0; border-radius: 5px; border: none; box-sizing: border-box; }
-        button { width: 100%; padding: 10px; margin-top: 8px; border: none; border-radius: 5px; font-weight: bold; cursor: pointer; background: #f5b041; color: #1e1e24; }
-        button.secondary { background: #4a4a5e; color: #fff; }
-        .hidden { display: none; }
-        .render-badge { background: #16161d; padding: 10px; border-radius: 6px; font-size: 13px; margin-bottom: 15px; border-left: 4px solid #2ecc71; word-break: break-all; }
-        .player-item { display: flex; justify-content: space-between; align-items: center; background: #383846; padding: 10px 14px; border-radius: 6px; margin-bottom: 8px; cursor: pointer; transition: 0.2s; }
-        .player-item:hover { background: #4c4c60; }
-        .score-tag { background: #f5b041; color: #000; padding: 2px 8px; border-radius: 12px; font-weight: bold; font-size: 13px; }
-        .invite-popup { position: fixed; top: 20px; right: 20px; background: #2ecc71; color: #000; padding: 15px 20px; border-radius: 8px; box-shadow: 0 4px 15px rgba(0,0,0,0.4); z-index: 999; }
-        .invite-popup button { width: auto; padding: 6px 14px; margin-right: 8px; background: #1e1e24; color: #fff; }
-        
-        /* Hộp chọn 3 chế độ chơi */
-        .mode-modal { position: fixed; inset: 0; background: rgba(0,0,0,0.7); display: flex; justify-content: center; align-items: center; z-index: 1000; }
-        .mode-modal.hidden { display: none; }
-        .mode-box { background: #2b2b36; padding: 22px; border-radius: 10px; width: 340px; box-shadow: 0 6px 25px rgba(0,0,0,0.6); text-align: center; }
-        .mode-box h3 { margin-top: 0; color: #f5b041; }
-        .mode-btn { background: #383846; color: #fff; border: 1px solid #f5b041; margin: 8px 0; padding: 12px; font-size: 14px; transition: 0.2s; }
-        .mode-btn:hover { background: #f5b041; color: #1e1e24; }
-
-        /* Hiển thị huy hiệu Rank & Bảng Xếp Hạng */
-        .rank-badge-inline { display: inline-flex; align-items: center; gap: 6px; background: #22222c; padding: 3px 8px; border-radius: 6px; border: 1px solid #444; vertical-align: middle; }
-        .rank-icon { width: 22px; height: 22px; object-fit: contain; vertical-align: middle; }
-        .lb-section { margin-top: 18px; border-top: 1px solid #444; padding-top: 12px; }
-        .lb-list { max-height: 220px; overflow-y: auto; }
-        .lb-item { display: flex; justify-content: space-between; align-items: center; background: #20202a; padding: 8px 12px; border-radius: 6px; margin-bottom: 6px; font-size: 13px; border-left: 3px solid #f5b041; }
-        .lb-left { display: flex; align-items: center; gap: 8px; }
-        .lb-pos { font-weight: bold; color: #f5b041; width: 22px; }
-        .lb-win-tag { background: #2ecc71; color: #000; padding: 2px 7px; border-radius: 10px; font-weight: bold; font-size: 12px; }
+        body {
+            background-color: #14141c;
+            color: #fff;
+            font-family: Arial, sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: flex-start;
+            min-height: 100vh;
+            margin: 0;
+            padding: 24px 12px;
+            box-sizing: border-box;
+        }
+        .lobby-card {
+            background: #1e1e28;
+            width: 100%;
+            max-width: 520px;
+            border-radius: 14px;
+            padding: 24px;
+            box-shadow: 0 10px 35px rgba(0,0,0,0.75);
+            border: 1px solid #323242;
+        }
+        h1 {
+            text-align: center;
+            color: #f5b041;
+            margin: 0 0 20px 0;
+            font-size: 26px;
+        }
+        .profile-box {
+            background: #14141b;
+            border-left: 4px solid #2ecc71;
+            border-radius: 8px;
+            padding: 14px 16px;
+            margin-bottom: 20px;
+            line-height: 1.7;
+            font-size: 15px;
+        }
+        .rank-row {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+        .rank-pill {
+            background: #2b2b38;
+            border: 1px solid #444458;
+            padding: 2px 10px;
+            border-radius: 6px;
+            font-size: 13px;
+            font-weight: bold;
+        }
+        .rank-icon {
+            width: 26px;
+            height: 26px;
+            object-fit: contain;
+            vertical-align: middle;
+        }
+        .mode-box {
+            background: #14141b;
+            padding: 14px;
+            border-radius: 8px;
+            margin-bottom: 18px;
+            border: 1px solid #2e2e3e;
+        }
+        .mode-box label {
+            display: block;
+            font-weight: bold;
+            color: #f5b041;
+            margin-bottom: 8px;
+            font-size: 14px;
+        }
+        select, input {
+            width: 100%;
+            padding: 10px 12px;
+            border-radius: 6px;
+            border: 1px solid #44445a;
+            background: #252532;
+            color: #fff;
+            font-size: 15px;
+            box-sizing: border-box;
+            margin-bottom: 10px;
+        }
+        button {
+            width: 100%;
+            padding: 11px;
+            border: none;
+            border-radius: 6px;
+            font-weight: bold;
+            font-size: 15px;
+            cursor: pointer;
+            transition: 0.2s;
+        }
+        button:hover { opacity: 0.9; }
+        .btn-primary { background: #2ecc71; color: #000; }
+        .btn-secondary { background: #3498db; color: #fff; margin-top: 8px; }
+        .btn-offline { background: #f39c12; color: #000; margin-top: 8px; }
+        .section-title {
+            font-size: 15px;
+            font-weight: bold;
+            margin: 18px 0 10px 0;
+            color: #eaeaea;
+        }
+        .user-item {
+            background: #252532;
+            padding: 10px 14px;
+            border-radius: 8px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 8px;
+            cursor: pointer;
+            border: 1px solid transparent;
+        }
+        .user-item:hover {
+            border-color: #f5b041;
+            background: #2d2d3d;
+        }
+        .online-dot {
+            width: 11px;
+            height: 11px;
+            border-radius: 50%;
+            background: #2ecc71;
+            display: inline-block;
+            margin-right: 8px;
+        }
+        .lb-item {
+            background: #14141b;
+            padding: 10px 14px;
+            border-radius: 8px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 8px;
+            border-left: 3px solid #f5b041;
+        }
+        .hidden { display: none !important; }
     </style>
 </head>
 <body>
 
-    <div class="box" id="authBox">
-        <h2>Tài Khoản Cờ Vây</h2>
-        <input type="text" id="usernameInput" placeholder="Nhập tên tài khoản...">
-        <input type="password" id="passwordInput" placeholder="Nhập mật khẩu...">
-        <button onclick="submitAuth(false)">Đăng Nhập</button>
-        <button class="secondary" onclick="submitAuth(true)">Tạo Tài Khoản Mới</button>
-        <p id="authMsg" style="color: #ff6b6b; text-align: center; font-size: 14px;"></p>
+<div class="lobby-card">
+    <h1>Sảnh Tìm Đối Thủ</h1>
+
+    <!-- KHUNG ĐĂNG NHẬP -->
+    <div id="authBox">
+        <input type="text" id="usernameInput" placeholder="Tên tài khoản...">
+        <input type="password" id="passwordInput" placeholder="Mật khẩu...">
+        <button class="btn-primary" onclick="handleLogin()">Đăng Nhập</button>
+        <button class="btn-secondary" onclick="handleRegister()">Đăng Ký Tài Khoản Mới</button>
+        <button class="btn-offline" onclick="playOffline()">Chơi Thử 2 Người (Offline)</button>
     </div>
 
-    <div class="box hidden" id="lobbyBox">
-        <h2>Sảnh Tìm Đối Thủ</h2>
-        <div class="render-badge">
-            <div>
-                <strong>Tài khoản:</strong> <span id="myName"></span> | 
-                <strong>Điểm:</strong> <span id="myScore">0</span>
-            </div>
-            <div style="margin-top: 6px;">
-                <strong>Hạng hiện tại:</strong> 
-                <span class="rank-badge-inline">
-                    <img id="myRankImg" class="rank-icon" src="rank/1.png" alt="Rank">
-                    <span id="myRankText">Hạng 1 (0/4 win)</span>
-                </span>
-            </div>
-            <div style="margin-top: 6px; color: #a0a0b0;">
-                <strong>Liên kết Server Render:</strong><br>
-                <a id="renderLink" href="#" target="_blank" style="color: #2ecc71;">Đang kết nối...</a>
+    <!-- KHUNG SẢNH CHÍNH SAU KHI ĐĂNG NHẬP -->
+    <div id="lobbyBox" class="hidden">
+        <div class="profile-box">
+            <div>Tài khoản: <strong id="lblUser"></strong> | Điểm: <strong id="lblScore">0</strong></div>
+            <div class="rank-row">
+                <span>Hạng hiện tại:</span>
+                <img id="lblRankImg" class="rank-icon" src="/rank/1.png" alt="Rank">
+                <span class="rank-pill" id="lblRankText">Hạng 1 (0/4 win)</span>
             </div>
         </div>
 
-        <h4>Người chơi đang Online (Mở tab chính):</h4>
-        <div id="playerList"></div>
-        <p id="emptyMsg" style="color: #888; font-size: 14px; text-align: center;">Chưa có đối thủ nào khác đang mở web...</p>
-
-        <!-- Bảng Xếp Hạng 7 Hạng -->
-        <div class="lb-section">
-            <h4 style="margin: 0 0 10px 0; color: #f5b041;">🏆 Bảng Xếp Hạng (7 Bậc Rank)</h4>
-            <div class="lb-list" id="leaderboardList"></div>
-        </div>
-    </div>
-
-    <!-- Hộp chọn 3 mức bàn cờ & thời gian khi bấm mời đối thủ -->
-    <div class="mode-modal hidden" id="modeModal">
         <div class="mode-box">
-            <h3>Chọn Chế Độ Thách Đấu</h3>
-            <p id="modeTargetText" style="font-size: 13px; color: #ccc; margin-bottom: 12px;"></p>
-            <button class="mode-btn" onclick="confirmSendInvite(9, 480, '9x9 - 8 phút')">⬛ Bàn 9x9 — 8 phút</button>
-            <button class="mode-btn" onclick="confirmSendInvite(13, 2400, '13x13 - 40 phút')">⬛ Bàn 13x13 — 40 phút</button>
-            <button class="mode-btn" onclick="confirmSendInvite(19, 7200, '19x19 - 2 tiếng')">⬛ Bàn 19x19 — 2 tiếng</button>
-            <button class="secondary" onclick="closeModeModal()" style="margin-top: 12px;">Hủy bỏ</button>
+            <label for="modeSelect">⚙️ Chọn Kích Thước Bàn Cờ & Thời Gian:</label>
+            <select id="modeSelect" onchange="saveModeChoice()">
+                <option value="9">Bàn 9x9 — Nhanh (8 phút)</option>
+                <option value="13">Bàn 13x13 — Tiêu chuẩn (40 phút)</option>
+                <option value="19">Bàn 19x19 — Đấu giải (2 tiếng)</option>
+            </select>
+            <button class="btn-offline" onclick="playOffline()">Chơi Thử 2 Người Theo Chế Độ Này</button>
+        </div>
+
+        <div class="section-title">Người chơi đang Online (Bấm để mời):</div>
+        <div id="onlineList">
+            <div style="color:#888; font-size:14px;">Chưa có người chơi khác online...</div>
+        </div>
+
+        <div class="section-title">🏆 Bảng Xếp Hạng (7 Bậc Rank)</div>
+        <div id="leaderboardList">
+            <div style="color:#888; font-size:14px;">Đang tải bảng xếp hạng...</div>
         </div>
     </div>
+</div>
 
-    <div class="invite-popup hidden" id="invitePopup">
-        <p id="inviteText" style="margin: 0 0 10px 0; font-weight: bold;"></p>
-        <button onclick="acceptInvite()">Chấp nhận đấu</button>
-        <button onclick="document.getElementById('invitePopup').classList.add('hidden')" style="background:#e74c3c;">Từ chối</button>
-    </div>
+<script src="/socket.io/socket.io.js"></script>
+<script>
+    const socket = io();
+    let currentUser = sessionStorage.getItem('go_username') || '';
+    let currentPass = sessionStorage.getItem('go_password') || '';
 
-    <script src="/socket.io/socket.io.js"></script>
-    <script>
-        const socket = io();
-        const RANK_REQ = { 1: 4, 2: 5, 3: 5, 4: 5, 5: 6, 6: 7, 7: 7 };
-        let currentUser = sessionStorage.getItem('go_username') || '';
-        let pendingInviteData = null;
-        let selectedTargetPlayer = null;
-
-        const linkEl = document.getElementById('renderLink');
-        linkEl.href = window.location.origin;
-        linkEl.innerText = window.location.origin;
-
-        function updateMyRankDisplay(score, rank, rankWins) {
-            const r = rank || 1;
-            const w = rankWins || 0;
-            const req = RANK_REQ[r] || 7;
-            document.getElementById('myScore').innerText = score || 0;
-            document.getElementById('myRankImg').src = `rank/${r}.png`;
-            document.getElementById('myRankText').innerText = `Hạng ${r} (${w}/${req} win)`;
-        }
-
-        if (currentUser) {
-            enterLobby(
-                currentUser,
-                sessionStorage.getItem('go_score') || 0,
-                Number(sessionStorage.getItem('go_rank')) || 1,
-                Number(sessionStorage.getItem('go_rankWins')) || 0
-            );
-            // Đồng bộ lại dữ liệu mới nhất từ server khi quay về sảnh
-            socket.emit('getUserProfile', { username: currentUser }, (res) => {
-                if (res && res.ok) {
-                    sessionStorage.setItem('go_score', res.score);
-                    sessionStorage.setItem('go_rank', res.rank);
-                    sessionStorage.setItem('go_rankWins', res.rankWins);
-                    updateMyRankDisplay(res.score, res.rank, res.rankWins);
-                }
-            });
-        }
-
-        function submitAuth(isRegister) {
-            const username = document.getElementById('usernameInput').value.trim();
-            const password = document.getElementById('passwordInput').value;
-            socket.emit('auth', { username, password, isRegister }, (res) => {
-                if (!res.ok) {
-                    document.getElementById('authMsg').innerText = res.msg;
-                    return;
-                }
-                sessionStorage.setItem('go_username', username);
-                sessionStorage.setItem('go_score', res.score);
-                sessionStorage.setItem('go_rank', res.rank || 1);
-                sessionStorage.setItem('go_rankWins', res.rankWins || 0);
-                enterLobby(username, res.score, res.rank || 1, res.rankWins || 0);
-            });
-        }
-
-        function enterLobby(username, score, rank, rankWins) {
-            currentUser = username;
-            document.getElementById('authBox').classList.add('hidden');
-            document.getElementById('lobbyBox').classList.remove('hidden');
-            document.getElementById('myName').innerText = username;
-            updateMyRankDisplay(score, rank, rankWins);
-            socket.emit('setTabActive', { username: currentUser, active: !document.hidden });
-            socket.emit('getLeaderboard', (list) => renderLeaderboard(list));
-        }
-
-        document.addEventListener('visibilitychange', () => {
-            if (currentUser) {
-                socket.emit('setTabActive', { username: currentUser, active: !document.hidden });
+    // Tự động fallback ảnh nếu file nằm ngoài gốc (1.png) hoặc trong thư mục /rank/1.png
+    function attachImgFallback(imgEl, level) {
+        imgEl.src = `/rank/${level}.png`;
+        imgEl.onerror = function() {
+            if (!this.dataset.triedRoot) {
+                this.dataset.triedRoot = '1';
+                this.src = `/${level}.png`;
             }
-        });
+        };
+    }
 
-        function renderLeaderboard(list) {
-            const lbContainer = document.getElementById('leaderboardList');
-            if (!lbContainer) return;
-            lbContainer.innerHTML = '';
-            if (!list || list.length === 0) {
-                lbContainer.innerHTML = '<p style="color:#888; font-size:13px; text-align:center;">Chưa có dữ liệu xếp hạng.</p>';
-                return;
-            }
-            list.forEach((item, idx) => {
-                const row = document.createElement('div');
-                row.className = 'lb-item';
-                row.innerHTML = `
-                    <div class="lb-left">
-                        <span class="lb-pos">#${idx + 1}</span>
-                        <img class="rank-icon" src="rank/${item.rank}.png" alt="Hạng ${item.rank}">
+    function getRankDetails(score) {
+        const s = Number(score) || 0;
+        if (s >= 60) return { level: 7, label: `Hạng 7 (${s} win)` };
+        if (s >= 45) return { level: 6, label: `Hạng 6 (${s}/60 win)` };
+        if (s >= 30) return { level: 5, label: `Hạng 5 (${s}/45 win)` };
+        if (s >= 20) return { level: 4, label: `Hạng 4 (${s}/30 win)` };
+        if (s >= 10) return { level: 3, label: `Hạng 3 (${s}/20 win)` };
+        if (s >= 4)  return { level: 2, label: `Hạng 2 (${s}/10 win)` };
+        return { level: 1, label: `Hạng 1 (${s}/4 win)` };
+    }
+
+    function saveModeChoice() {
+        const size = Number(document.getElementById('modeSelect').value || 9);
+        const timeMap = { 9: 480, 13: 2400, 19: 7200 };
+        sessionStorage.setItem('go_gridSize', String(size));
+        sessionStorage.setItem('go_initialTime', String(timeMap[size] || 480));
+    }
+
+    const savedGrid = sessionStorage.getItem('go_gridSize');
+    if (savedGrid && ['9', '13', '19'].includes(savedGrid)) {
+        document.getElementById('modeSelect').value = savedGrid;
+    } else {
+        saveModeChoice();
+    }
+
+    function handleLogin() {
+        const u = document.getElementById('usernameInput').value.trim();
+        const p = document.getElementById('passwordInput').value.trim();
+        if (!u || !p) return alert('Vui lòng nhập đầy đủ tên và mật khẩu!');
+        currentUser = u;
+        currentPass = p;
+        socket.emit('login', { username: u, password: p });
+    }
+
+    function handleRegister() {
+        const u = document.getElementById('usernameInput').value.trim();
+        const p = document.getElementById('passwordInput').value.trim();
+        if (!u || !p) return alert('Vui lòng nhập đầy đủ tên và mật khẩu!');
+        currentUser = u;
+        currentPass = p;
+        socket.emit('register', { username: u, password: p });
+    }
+
+    function playOffline() {
+        saveModeChoice();
+        const size = document.getElementById('modeSelect').value || '9';
+        sessionStorage.removeItem('go_roomId');
+        window.location.href = `/index.html?size=${size}`;
+    }
+
+    if (currentUser && currentPass) {
+        socket.emit('login', { username: currentUser, password: currentPass });
+    }
+
+    socket.on('authError', (msg) => alert(msg));
+
+    socket.on('authSuccess', ({ username, score }) => {
+        currentUser = username;
+        sessionStorage.setItem('go_username', username);
+        sessionStorage.setItem('go_password', currentPass);
+        sessionStorage.setItem('go_score', score);
+
+        const info = getRankDetails(score);
+        sessionStorage.setItem('go_rankImg', `/rank/${info.level}.png`);
+
+        document.getElementById('authBox').classList.add('hidden');
+        document.getElementById('lobbyBox').classList.remove('hidden');
+        document.getElementById('lblUser').innerText = username;
+        document.getElementById('lblScore').innerText = score;
+        document.getElementById('lblRankText').innerText = info.label;
+        attachImgFallback(document.getElementById('lblRankImg'), info.level);
+
+        socket.emit('getLeaderboard');
+    });
+
+    socket.on('onlineUsersUpdated', (list) => {
+        const container = document.getElementById('onlineList');
+        const others = (list || []).filter(u => u.username !== currentUser);
+        if (!others.length) {
+            container.innerHTML = '<div style="color:#888; font-size:14px;">Chưa có người chơi khác online...</div>';
+            return;
+        }
+        container.innerHTML = others.map(u => {
+            const info = getRankDetails(u.score);
+            return `
+                <div class="user-item" onclick="invitePlayer('${u.username}')">
+                    <div>
+                        <span class="online-dot"></span>
+                        <img class="rank-icon" src="/rank/${info.level}.png" onerror="if(!this.dataset.t){this.dataset.t=1;this.src='/${info.level}.png';}">
+                        <strong>${u.username}</strong> (Bấm để mời)
+                    </div>
+                    <span class="rank-pill" style="color:#f5b041;">${info.label}</span>
+                </div>
+            `;
+        }).join('');
+    });
+
+    function invitePlayer(opponentName) {
+        saveModeChoice();
+        const gridSize = Number(document.getElementById('modeSelect').value || 9);
+        socket.emit('createMatch', { player1: currentUser, player2: opponentName, gridSize });
+    }
+
+    socket.on('matchStarted', ({ roomId, color, opponent, gridSize, initialTime }) => {
+        const size = Number(gridSize) || Number(document.getElementById('modeSelect').value) || 9;
+        const timeMap = { 9: 480, 13: 2400, 19: 7200 };
+        const finalTime = Number(initialTime) || timeMap[size] || 480;
+
+        sessionStorage.setItem('go_roomId', roomId);
+        sessionStorage.setItem('go_color', String(color));
+        sessionStorage.setItem('go_opponent', opponent);
+        sessionStorage.setItem('go_gridSize', String(size));
+        sessionStorage.setItem('go_initialTime', String(finalTime));
+
+        window.location.href = `/index.html?size=${size}&time=${finalTime}`;
+    });
+
+    socket.on('leaderboardUpdated', (list) => {
+        const container = document.getElementById('leaderboardList');
+        if (!list || !list.length) {
+            container.innerHTML = '<div style="color:#888; font-size:14px;">Chưa có dữ liệu bảng xếp hạng.</div>';
+            return;
+        }
+        container.innerHTML = list.map((item, idx) => {
+            const info = getRankDetails(item.score);
+            return `
+                <div class="lb-item">
+                    <div style="display:flex; align-items:center; gap:10px;">
+                        <strong style="color:#f5b041;">#${idx + 1}</strong>
+                        <img class="rank-icon" src="/rank/${info.level}.png" onerror="if(!this.dataset.t){this.dataset.t=1;this.src='/${info.level}.png';}">
                         <div>
                             <div><strong>${item.username}</strong></div>
-                            <div style="font-size:11px; color:#aaa;">Hạng ${item.rank}</div>
+                            <small style="color:#aaa;">Hạng ${info.level}</small>
                         </div>
                     </div>
-                    <span class="lb-win-tag">${item.rankWins}/${item.reqWins} win</span>
-                `;
-                lbContainer.appendChild(row);
-            });
-        }
-
-        socket.on('leaderboardUpdate', (list) => {
-            renderLeaderboard(list);
-            if (currentUser && Array.isArray(list)) {
-                const me = list.find(x => x.username === currentUser);
-                if (me) {
-                    sessionStorage.setItem('go_score', me.score);
-                    sessionStorage.setItem('go_rank', me.rank);
-                    sessionStorage.setItem('go_rankWins', me.rankWins);
-                    updateMyRankDisplay(me.score, me.rank, me.rankWins);
-                }
-            }
-        });
-
-        function openModeModal(player) {
-            selectedTargetPlayer = player;
-            document.getElementById('modeTargetText').innerText = `Đối thủ: ${player.username} (Hạng ${player.rank || 1} - ${player.score} điểm)`;
-            document.getElementById('modeModal').classList.remove('hidden');
-        }
-
-        function closeModeModal() {
-            selectedTargetPlayer = null;
-            document.getElementById('modeModal').classList.add('hidden');
-        }
-
-        function confirmSendInvite(boardSize, timeSeconds, modeLabel) {
-            if (!selectedTargetPlayer) return;
-            const target = selectedTargetPlayer;
-            closeModeModal();
-            socket.emit('sendInvite', {
-                targetSocketId: target.socketId,
-                fromUsername: currentUser,
-                boardSize,
-                timeSeconds,
-                modeLabel
-            });
-            alert(`Đã gửi lời mời thách đấu (${modeLabel}) tới ${target.username}!`);
-        }
-
-        socket.on('onlineList', (list) => {
-            const container = document.getElementById('playerList');
-            container.innerHTML = '';
-            const others = list.filter(p => p.username !== currentUser);
-            document.getElementById('emptyMsg').style.display = others.length ? 'none' : 'block';
-
-            others.forEach(player => {
-                const div = document.createElement('div');
-                div.className = 'player-item';
-                const r = player.rank || 1;
-                div.innerHTML = `
-                    <span style="display:flex; align-items:center; gap:6px;">
-                        🟢 <img class="rank-icon" src="rank/${r}.png" alt="Hạng ${r}"> 
-                        <strong>${player.username}</strong> (Bấm để mời)
-                    </span> 
-                    <span class="score-tag">Hạng ${r} (${player.rankWins || 0}/${player.reqWins || 4})</span>
-                `;
-                div.onclick = () => openModeModal(player);
-                container.appendChild(div);
-            });
-        });
-
-        socket.on('receiveInvite', ({ fromSocketId, fromUsername, fromScore, fromRank, boardSize, timeSeconds, modeLabel }) => {
-            pendingInviteData = {
-                fromSocketId,
-                boardSize: boardSize || 9,
-                timeSeconds: timeSeconds || 480,
-                modeLabel: modeLabel || '9x9 - 8 phút'
-            };
-            document.getElementById('inviteText').innerText = `⚔️ ${fromUsername} (Hạng ${fromRank || 1}) mời bạn đấu Cờ Vây [${pendingInviteData.modeLabel}]!`;
-            document.getElementById('invitePopup').classList.remove('hidden');
-        });
-
-        function acceptInvite() {
-            if (!pendingInviteData) return;
-            socket.emit('acceptInvite', {
-                fromSocketId: pendingInviteData.fromSocketId,
-                myUsername: currentUser,
-                boardSize: pendingInviteData.boardSize,
-                timeSeconds: pendingInviteData.timeSeconds
-            });
-        }
-
-        socket.on('gameStart', ({ roomId, color, opponent, boardSize, timeSeconds }) => {
-            sessionStorage.setItem('go_roomId', roomId);
-            sessionStorage.setItem('go_color', color);
-            sessionStorage.setItem('go_opponent', opponent);
-            sessionStorage.setItem('go_boardSize', boardSize || 9);
-            sessionStorage.setItem('go_timeSeconds', timeSeconds || 480);
-            window.location.href = '/index.html';
-        });
-    </script>
+                    <span class="rank-pill" style="background:#1e5631; color:#2ecc71; border-color:#2ecc71;">${info.label}</span>
+                </div>
+            `;
+        }).join('');
+    });
+</script>
 </body>
 </html>

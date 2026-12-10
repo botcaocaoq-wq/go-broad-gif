@@ -2,8 +2,10 @@
 <html lang="vi">
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Cờ Vây - Thi Đấu Chuẩn</title>
     <style>
+        * { box-sizing: border-box; }
         body {
             background-color: #18181f;
             background-size: cover;
@@ -14,20 +16,23 @@
             display: flex;
             flex-direction: column;
             align-items: center;
-            margin: 10px;
+            margin: 0;
+            padding: 8px;
             user-select: none;
-            min-height: 96vh;
+            min-height: 100vh;
             transition: background-image 0.3s ease;
         }
         .hud {
             display: flex;
             flex-wrap: wrap;
-            gap: 10px;
+            gap: 8px;
             align-items: center;
             justify-content: center;
-            background: rgba(30, 30, 40, 0.92);
+            width: 100%;
+            max-width: 960px;
+            background: rgba(30, 30, 40, 0.94);
             backdrop-filter: blur(6px);
-            padding: 8px 14px;
+            padding: 8px 12px;
             border-radius: 10px;
             margin-bottom: 10px;
             box-shadow: 0 4px 15px rgba(0,0,0,0.5);
@@ -35,27 +40,29 @@
         }
         .stat-box {
             background: #14141b;
-            padding: 6px 12px;
+            padding: 6px 10px;
             border-radius: 6px;
-            font-size: 14px;
+            font-size: 13px;
             display: flex;
             align-items: center;
             gap: 6px;
+            white-space: nowrap;
         }
         .rank-badge {
-            width: 24px;
-            height: 24px;
+            width: 22px;
+            height: 22px;
             object-fit: contain;
             vertical-align: middle;
         }
         .clock-box {
             background: #14141b;
-            padding: 6px 14px;
+            padding: 6px 12px;
             border-radius: 6px;
-            font-size: 15px;
+            font-size: 14px;
             font-weight: bold;
             border: 2px solid transparent;
             transition: 0.2s;
+            white-space: nowrap;
         }
         .clock-active {
             border-color: #f5b041;
@@ -76,17 +83,19 @@
         canvas {
             box-shadow: 0 12px 35px rgba(0,0,0,0.85);
             cursor: pointer;
-            max-width: 90vw;
-            max-height: 78vh;
+            width: min(92vw, 76vh);
+            height: min(92vw, 76vh);
             border-radius: 8px;
         }
         button, select {
-            padding: 7px 13px;
+            padding: 6px 11px;
             border: none;
             border-radius: 6px;
             font-weight: bold;
+            font-size: 13px;
             cursor: pointer;
             transition: 0.2s;
+            white-space: nowrap;
         }
         select {
             background: #2b2b36;
@@ -240,6 +249,10 @@
             }
         };
 
+        const urlParams = new URLSearchParams(window.location.search);
+        const paramSize = Number(urlParams.get('size') || 0);
+        const paramTime = Number(urlParams.get('time') || 0);
+
         const username = sessionStorage.getItem('go_username') || 'guest';
         const roomId = sessionStorage.getItem('go_roomId');
         const myColor = Number(sessionStorage.getItem('go_color') || 0);
@@ -247,11 +260,18 @@
         const isOnline = Boolean(sessionStorage.getItem('go_username') && roomId && typeof io !== 'undefined');
         const socket = isOnline ? io() : null;
 
-        let selectedSize = Number(sessionStorage.getItem('go_gridSize') || 9);
-        if (!BOARD_CONFIGS[selectedSize]) selectedSize = 9;
+        // Tự động xác định kích thước bàn cờ từ URL -> sessionStorage -> suy luận theo thời gian
+        let storedTime = paramTime || Number(sessionStorage.getItem('go_initialTime') || 0);
+        let selectedSize = paramSize || Number(sessionStorage.getItem('go_gridSize') || 0);
+
+        if (!BOARD_CONFIGS[selectedSize]) {
+            if (storedTime >= 5000) selectedSize = 19;
+            else if (storedTime >= 1500) selectedSize = 13;
+            else selectedSize = 9;
+        }
 
         let GRID_SIZE = BOARD_CONFIGS[selectedSize].gridSize;
-        let INITIAL_TIME = Number(sessionStorage.getItem('go_initialTime') || BOARD_CONFIGS[selectedSize].timeSec);
+        let INITIAL_TIME = storedTime || BOARD_CONFIGS[selectedSize].timeSec;
         let KOMI = BOARD_CONFIGS[selectedSize].komi;
         let MARGIN = BOARD_CONFIGS[selectedSize].margin;
         let BOARD_PX = canvas.width - MARGIN * 2;
@@ -276,25 +296,34 @@
 
         applyBoardDimensions(selectedSize, INITIAL_TIME);
 
-        function getRankImgPath(score) {
+        function getRankLevel(score) {
             const s = Number(score) || 0;
-            if (s >= 60) return '/rank/7.png';
-            if (s >= 45) return '/rank/6.png';
-            if (s >= 30) return '/rank/5.png';
-            if (s >= 20) return '/rank/4.png';
-            if (s >= 10) return '/rank/3.png';
-            if (s >= 4)  return '/rank/2.png';
-            return '/rank/1.png';
+            if (s >= 60) return 7;
+            if (s >= 45) return 6;
+            if (s >= 30) return 5;
+            if (s >= 20) return 4;
+            if (s >= 10) return 3;
+            if (s >= 4)  return 2;
+            return 1;
         }
 
         const savedScore = Number(sessionStorage.getItem('go_score') || 0);
-        document.getElementById('myRankImg').src = sessionStorage.getItem('go_rankImg') || getRankImgPath(savedScore);
+        const rankLvl = getRankLevel(savedScore);
+        const rankImgEl = document.getElementById('myRankImg');
+        rankImgEl.src = `/rank/${rankLvl}.png`;
+        rankImgEl.onerror = function() {
+            if (!this.dataset.triedRoot) {
+                this.dataset.triedRoot = '1';
+                this.src = `/${rankLvl}.png`;
+            }
+        };
 
         if (isOnline) {
             document.getElementById('offlineModeSelect').classList.add('hidden');
-            document.getElementById('playerText').innerText = `Bạn: ${username} (${myColor === 1 ? 'Đen' : 'Trắng'}) vs ${opponent} [${GRID_SIZE}x${GRID_SIZE}]`;
+            document.getElementById('playerText').innerText = `${username} (${myColor === 1 ? 'Đen' : 'Trắng'}) vs ${opponent} [${GRID_SIZE}x${GRID_SIZE}]`;
         } else {
             document.getElementById('offlineModeSelect').value = String(GRID_SIZE);
+            document.getElementById('playerText').innerText = `Chơi thử [${GRID_SIZE}x${GRID_SIZE}]`;
         }
 
         const USER_PREFIX = `go_cfg_${username}_`;
@@ -421,17 +450,17 @@
 
         let timeLeft = { 1: INITIAL_TIME, 2: INITIAL_TIME };
         let lastTickTime = Date.now();
-        const LOCAL_STATE_KEY = 'go_local_match_state_v3';
+        const LOCAL_STATE_KEY = 'go_local_match_state_v4';
 
         function changeOfflineMode(newSizeStr) {
             if (isOnline) return;
             const newSize = Number(newSizeStr);
             if (!BOARD_CONFIGS[newSize]) return;
-            if (!confirm(`Đổi sang bàn ${newSize}x${newSize} sẽ tạo ván mới. Tiếp tục?`)) {
-                document.getElementById('offlineModeSelect').value = String(GRID_SIZE);
-                return;
-            }
+
             applyBoardDimensions(newSize);
+            sessionStorage.setItem('go_gridSize', String(newSize));
+            sessionStorage.setItem('go_initialTime', String(INITIAL_TIME));
+
             board = Array.from({ length: GRID_SIZE }, () => Array(GRID_SIZE).fill(0));
             prevBoard = null;
             currentTurn = 1;
@@ -441,6 +470,7 @@
             isGameOver = false;
             timeLeft = { 1: INITIAL_TIME, 2: INITIAL_TIME };
             lastTickTime = Date.now();
+            document.getElementById('playerText').innerText = `Chơi thử [${GRID_SIZE}x${GRID_SIZE}]`;
             localStorage.removeItem(LOCAL_STATE_KEY);
             updateUI();
             drawBoard();
@@ -461,9 +491,15 @@
                 const raw = localStorage.getItem(LOCAL_STATE_KEY);
                 if (!raw) return;
                 const st = JSON.parse(raw);
-                if (st && st.board && BOARD_CONFIGS[st.gridSize]) {
+                // Nếu URL có truyền ?size=... khác với state cũ thì ưu tiên size mới trên URL
+                if (paramSize && st.gridSize !== paramSize) {
+                    localStorage.removeItem(LOCAL_STATE_KEY);
+                    return;
+                }
+                if (st && st.board && BOARD_CONFIGS[st.gridSize] && st.board.length === st.gridSize) {
                     applyBoardDimensions(st.gridSize);
                     document.getElementById('offlineModeSelect').value = String(st.gridSize);
+                    document.getElementById('playerText').innerText = `Chơi thử [${GRID_SIZE}x${GRID_SIZE}]`;
                     board = st.board;
                     prevBoard = st.prevBoard;
                     currentTurn = st.currentTurn || 1;
@@ -645,14 +681,14 @@
             }
             ctx.restore();
 
-            if (!isGameOver && hoverPoint && board[hoverPoint.col][hoverPoint.row] === 0) {
+            if (!isGameOver && hoverPoint && board[hoverPoint.col] && board[hoverPoint.col][hoverPoint.row] === 0) {
                 const pt = getCoord(hoverPoint.col, hoverPoint.row);
                 drawStone(pt.x, pt.y, currentTurn, true);
             }
 
             for (let c = 0; c < GRID_SIZE; c++) {
                 for (let r = 0; r < GRID_SIZE; r++) {
-                    const stone = board[c][r];
+                    const stone = board[c] ? board[c][r] : 0;
                     if (stone !== 0) {
                         const pt = getCoord(c, r);
                         drawStone(pt.x, pt.y, stone, false);
@@ -928,18 +964,18 @@
             socket.emit('joinGameRoom', { roomId, username });
             socket.emit('getPlayerProfile', username);
 
-            socket.on('playerProfile', ({ score, rank }) => {
-                if (rank && rank.img) {
-                    document.getElementById('myRankImg').src = rank.img;
-                    sessionStorage.setItem('go_rankImg', rank.img);
-                    sessionStorage.setItem('go_score', score);
-                }
+            socket.on('playerProfile', ({ score }) => {
+                const lvl = getRankLevel(score);
+                sessionStorage.setItem('go_score', score);
+                rankImgEl.src = `/rank/${lvl}.png`;
             });
 
             socket.on('syncBoard', (game) => {
-                if (game.gridSize && game.gridSize !== GRID_SIZE) {
-                    applyBoardDimensions(game.gridSize);
-                    document.getElementById('playerText').innerText = `Bạn: ${username} (${myColor === 1 ? 'Đen' : 'Trắng'}) vs ${opponent} [${GRID_SIZE}x${GRID_SIZE}]`;
+                // Tự động nhận diện kích thước bàn cờ từ server (game.gridSize hoặc độ dài mảng game.board)
+                const serverSize = Number(game.gridSize) || (Array.isArray(game.board) ? game.board.length : 9);
+                if (BOARD_CONFIGS[serverSize] && serverSize !== GRID_SIZE) {
+                    applyBoardDimensions(serverSize);
+                    document.getElementById('playerText').innerText = `${username} (${myColor === 1 ? 'Đen' : 'Trắng'}) vs ${opponent} [${GRID_SIZE}x${GRID_SIZE}]`;
                 }
                 const isNewMove = game.lastMove && (!lastMove || game.lastMove.col !== lastMove.col || game.lastMove.row !== lastMove.row);
                 board = game.board;
@@ -962,15 +998,13 @@
 
             socket.on('invalidMove', (msg) => alert(msg));
 
-            socket.on('matchOver', ({ winner, reason, winnerNewScore, rank }) => {
+            socket.on('matchOver', ({ winner, reason, winnerNewScore }) => {
                 const isWin = winner === username;
                 showEndScreen(isWin ? 'CHIẾN THẮNG! (+1 ĐIỂM)' : 'THẤT BẠI!', reason, isWin);
                 if (isWin) {
                     sessionStorage.setItem('go_score', winnerNewScore);
-                    if (rank && rank.img) {
-                        sessionStorage.setItem('go_rankImg', rank.img);
-                        document.getElementById('myRankImg').src = rank.img;
-                    }
+                    const lvl = getRankLevel(winnerNewScore);
+                    rankImgEl.src = `/rank/${lvl}.png`;
                 }
                 setTimeout(exitMatch, 3500);
             });
