@@ -17,6 +17,13 @@
         .score-tag { background: #f5b041; color: #000; padding: 2px 8px; border-radius: 12px; font-weight: bold; font-size: 13px; }
         .invite-popup { position: fixed; top: 20px; right: 20px; background: #2ecc71; color: #000; padding: 15px 20px; border-radius: 8px; box-shadow: 0 4px 15px rgba(0,0,0,0.4); z-index: 999; }
         .invite-popup button { width: auto; padding: 6px 14px; margin-right: 8px; background: #1e1e24; color: #fff; }
+        /* Bổ sung hộp chọn chế độ chơi khi mời đối thủ */
+        .mode-modal { position: fixed; inset: 0; background: rgba(0,0,0,0.7); display: flex; justify-content: center; align-items: center; z-index: 1000; }
+        .mode-modal.hidden { display: none; }
+        .mode-box { background: #2b2b36; padding: 22px; border-radius: 10px; width: 340px; box-shadow: 0 6px 25px rgba(0,0,0,0.6); text-align: center; }
+        .mode-box h3 { margin-top: 0; color: #f5b041; }
+        .mode-btn { background: #383846; color: #fff; border: 1px solid #f5b041; margin: 8px 0; padding: 12px; font-size: 14px; transition: 0.2s; }
+        .mode-btn:hover { background: #f5b041; color: #1e1e24; }
     </style>
 </head>
 <body>
@@ -45,6 +52,18 @@
         <p id="emptyMsg" style="color: #888; font-size: 14px; text-align: center;">Chưa có đối thủ nào khác đang mở web...</p>
     </div>
 
+    <!-- Hộp chọn 3 mức bàn cờ & thời gian khi bấm mời đối thủ -->
+    <div class="mode-modal hidden" id="modeModal">
+        <div class="mode-box">
+            <h3>Chọn Chế Độ Thách Đấu</h3>
+            <p id="modeTargetText" style="font-size: 13px; color: #ccc; margin-bottom: 12px;"></p>
+            <button class="mode-btn" onclick="confirmSendInvite(9, 480, '9x9 - 8 phút')">⬛ Bàn 9x9 — 8 phút</button>
+            <button class="mode-btn" onclick="confirmSendInvite(13, 2400, '13x13 - 40 phút')">⬛ Bàn 13x13 — 40 phút</button>
+            <button class="mode-btn" onclick="confirmSendInvite(19, 7200, '19x19 - 2 tiếng')">⬛ Bàn 19x19 — 2 tiếng</button>
+            <button class="secondary" onclick="closeModeModal()" style="margin-top: 12px;">Hủy bỏ</button>
+        </div>
+    </div>
+
     <div class="invite-popup hidden" id="invitePopup">
         <p id="inviteText" style="margin: 0 0 10px 0; font-weight: bold;"></p>
         <button onclick="acceptInvite()">Chấp nhận đấu</button>
@@ -55,7 +74,8 @@
     <script>
         const socket = io();
         let currentUser = sessionStorage.getItem('go_username') || '';
-        let pendingInviteFrom = null;
+        let pendingInviteData = null;
+        let selectedTargetPlayer = null;
 
         const linkEl = document.getElementById('renderLink');
         linkEl.href = window.location.origin;
@@ -94,6 +114,31 @@
             }
         });
 
+        function openModeModal(player) {
+            selectedTargetPlayer = player;
+            document.getElementById('modeTargetText').innerText = `Đối thủ: ${player.username} (${player.score} điểm)`;
+            document.getElementById('modeModal').classList.remove('hidden');
+        }
+
+        function closeModeModal() {
+            selectedTargetPlayer = null;
+            document.getElementById('modeModal').classList.add('hidden');
+        }
+
+        function confirmSendInvite(boardSize, timeSeconds, modeLabel) {
+            if (!selectedTargetPlayer) return;
+            const target = selectedTargetPlayer;
+            closeModeModal();
+            socket.emit('sendInvite', {
+                targetSocketId: target.socketId,
+                fromUsername: currentUser,
+                boardSize,
+                timeSeconds,
+                modeLabel
+            });
+            alert(`Đã gửi lời mời thách đấu (${modeLabel}) tới ${target.username}!`);
+        }
+
         socket.on('onlineList', (list) => {
             const container = document.getElementById('playerList');
             container.innerHTML = '';
@@ -104,31 +149,41 @@
                 const div = document.createElement('div');
                 div.className = 'player-item';
                 div.innerHTML = `<span>🟢 <strong>${player.username}</strong> (Bấm để mời)</span> <span class="score-tag">${player.score} điểm</span>`;
-                div.onclick = () => {
-                    socket.emit('sendInvite', { targetSocketId: player.socketId, fromUsername: currentUser });
-                    alert(`Đã gửi lời mời thách đấu tới ${player.username}!`);
-                };
+                div.onclick = () => openModeModal(player);
                 container.appendChild(div);
             });
         });
 
-        socket.on('receiveInvite', ({ fromSocketId, fromUsername, fromScore }) => {
-            pendingInviteFrom = fromSocketId;
-            document.getElementById('inviteText').innerText = `⚔️ ${fromUsername} (${fromScore} điểm) mời bạn đấu Cờ Vây!`;
+        socket.on('receiveInvite', ({ fromSocketId, fromUsername, fromScore, boardSize, timeSeconds, modeLabel }) => {
+            pendingInviteData = {
+                fromSocketId,
+                boardSize: boardSize || 9,
+                timeSeconds: timeSeconds || 480,
+                modeLabel: modeLabel || '9x9 - 8 phút'
+            };
+            document.getElementById('inviteText').innerText = `⚔️ ${fromUsername} (${fromScore} điểm) mời bạn đấu Cờ Vây [${pendingInviteData.modeLabel}]!`;
             document.getElementById('invitePopup').classList.remove('hidden');
         });
 
         function acceptInvite() {
-            if (!pendingInviteFrom) return;
-            socket.emit('acceptInvite', { fromSocketId: pendingInviteFrom, myUsername: currentUser });
+            if (!pendingInviteData) return;
+            socket.emit('acceptInvite', {
+                fromSocketId: pendingInviteData.fromSocketId,
+                myUsername: currentUser,
+                boardSize: pendingInviteData.boardSize,
+                timeSeconds: pendingInviteData.timeSeconds
+            });
         }
 
-        socket.on('gameStart', ({ roomId, color, opponent }) => {
+        socket.on('gameStart', ({ roomId, color, opponent, boardSize, timeSeconds }) => {
             sessionStorage.setItem('go_roomId', roomId);
             sessionStorage.setItem('go_color', color);
             sessionStorage.setItem('go_opponent', opponent);
+            sessionStorage.setItem('go_boardSize', boardSize || 9);
+            sessionStorage.setItem('go_timeSeconds', timeSeconds || 480);
             window.location.href = '/index.html';
         });
     </script>
 </body>
 </html>
+

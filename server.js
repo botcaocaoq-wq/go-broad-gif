@@ -27,15 +27,25 @@ function broadcastOnlineList() {
     io.emit('onlineList', list);
 }
 
-const SIZE = 9;
-const INITIAL_TIME = 300; // 5 phút = 300 giây
+const DEFAULT_SIZE = 9;
+const DEFAULT_INITIAL_TIME = 480; // Mặc định 8 phút = 480 giây
 const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 const cloneBoard = (b) => b.map(row => [...row]);
 const boardsEqual = (b1, b2) => b1 && b2 && JSON.stringify(b1) === JSON.stringify(b2);
 
+function formatDurationLabel(seconds) {
+    if (seconds >= 3600) {
+        const hrs = Math.round(seconds / 3600);
+        return `${hrs} tiếng`;
+    }
+    const mins = Math.round(seconds / 60);
+    return `${mins} phút`;
+}
+
 function getGroupAndLiberties(board, startCol, startRow) {
+    const size = board.length;
     const color = board[startCol][startRow];
-    const visited = Array.from({ length: SIZE }, () => Array(SIZE).fill(false));
+    const visited = Array.from({ length: size }, () => Array(size).fill(false));
     const group = [];
     const liberties = new Set();
     const queue = [[startCol, startRow]];
@@ -46,7 +56,7 @@ function getGroupAndLiberties(board, startCol, startRow) {
         group.push([c, r]);
         for (const [dc, dr] of DIRS) {
             const nc = c + dc, nr = r + dr;
-            if (nc >= 0 && nc < SIZE && nr >= 0 && nr < SIZE) {
+            if (nc >= 0 && nc < size && nr >= 0 && nr < size) {
                 if (board[nc][nr] === 0) {
                     liberties.add(`${nc},${nr}`);
                 } else if (board[nc][nr] === color && !visited[nc][nr]) {
@@ -60,6 +70,8 @@ function getGroupAndLiberties(board, startCol, startRow) {
 }
 
 function simulateMove(srcBoard, srcPrevBoard, col, row, color) {
+    const size = srcBoard.length;
+    if (col < 0 || col >= size || row < 0 || row >= size) return { ok: false, msg: 'Tọa độ không hợp lệ!' };
     if (srcBoard[col][row] !== 0) return { ok: false, msg: 'Ô này đã có quân!' };
 
     const nextBoard = cloneBoard(srcBoard);
@@ -69,7 +81,7 @@ function simulateMove(srcBoard, srcPrevBoard, col, row, color) {
 
     for (const [dc, dr] of DIRS) {
         const nc = col + dc, nr = row + dr;
-        if (nc >= 0 && nc < SIZE && nr >= 0 && nr < SIZE && nextBoard[nc][nr] === opponent) {
+        if (nc >= 0 && nc < size && nr >= 0 && nr < size && nextBoard[nc][nr] === opponent) {
             const { group, liberties } = getGroupAndLiberties(nextBoard, nc, nr);
             if (liberties === 0) {
                 capturedCount += group.length;
@@ -91,8 +103,9 @@ function simulateMove(srcBoard, srcPrevBoard, col, row, color) {
 }
 
 function hasAnyLegalMove(game, color) {
-    for (let c = 0; c < SIZE; c++) {
-        for (let r = 0; r < SIZE; r++) {
+    const size = game.size || game.board.length;
+    for (let c = 0; c < size; c++) {
+        for (let r = 0; r < size; r++) {
             if (game.board[c][r] === 0 && simulateMove(game.board, game.prevBoard, c, r, color).ok) {
                 return true;
             }
@@ -130,11 +143,12 @@ function tryPlayMove(game, col, row, color) {
 }
 
 function calculateTerritoryScore(game) {
-    const visited = Array.from({ length: SIZE }, () => Array(SIZE).fill(false));
+    const size = game.size || game.board.length;
+    const visited = Array.from({ length: size }, () => Array(size).fill(false));
     let blackTerritory = 0, whiteTerritory = 0;
 
-    for (let c = 0; c < SIZE; c++) {
-        for (let r = 0; r < SIZE; r++) {
+    for (let c = 0; c < size; c++) {
+        for (let r = 0; r < size; r++) {
             if (game.board[c][r] === 0 && !visited[c][r]) {
                 const region = [];
                 const borders = new Set();
@@ -146,7 +160,7 @@ function calculateTerritoryScore(game) {
                     region.push([cc, cr]);
                     for (const [dc, dr] of DIRS) {
                         const nc = cc + dc, nr = cr + dr;
-                        if (nc >= 0 && nc < SIZE && nr >= 0 && nr < SIZE) {
+                        if (nc >= 0 && nc < size && nr >= 0 && nr < size) {
                             if (game.board[nc][nr] === 0 && !visited[nc][nr]) {
                                 visited[nc][nr] = true;
                                 queue.push([nc, nr]);
@@ -183,14 +197,15 @@ function finishMatch(roomId, winner, loser, reason) {
     });
 }
 
-// Vòng lặp kiểm tra hết giờ 5 phút trên server mỗi 0.5 giây
+// Vòng lặp kiểm tra hết giờ trên server mỗi 0.5 giây
 setInterval(() => {
     for (const [roomId, game] of Object.entries(games)) {
         const live = getLiveTimeLeft(game);
+        const timeText = formatDurationLabel(game.initialTime || DEFAULT_INITIAL_TIME);
         if (game.turn === 1 && live[1] <= 0) {
-            finishMatch(roomId, game.white, game.black, `${game.black} (Đen) đã hết 5 phút thời gian!`);
+            finishMatch(roomId, game.white, game.black, `${game.black} (Đen) đã hết ${timeText} thời gian!`);
         } else if (game.turn === 2 && live[2] <= 0) {
-            finishMatch(roomId, game.black, game.white, `${game.white} (Trắng) đã hết 5 phút thời gian!`);
+            finishMatch(roomId, game.black, game.white, `${game.white} (Trắng) đã hết ${timeText} thời gian!`);
         }
     }
 }, 500);
@@ -222,23 +237,32 @@ io.on('connection', (socket) => {
         broadcastOnlineList();
     });
 
-    socket.on('sendInvite', ({ targetSocketId, fromUsername }) => {
+    socket.on('sendInvite', ({ targetSocketId, fromUsername, boardSize, timeSeconds, modeLabel }) => {
         if (onlinePlayers[targetSocketId] && !onlinePlayers[targetSocketId].inGame) {
             io.to(targetSocketId).emit('receiveInvite', {
                 fromSocketId: socket.id,
                 fromUsername,
-                fromScore: users[fromUsername]?.score || 0
+                fromScore: users[fromUsername]?.score || 0,
+                boardSize: boardSize || DEFAULT_SIZE,
+                timeSeconds: timeSeconds || DEFAULT_INITIAL_TIME,
+                modeLabel: modeLabel || '9x9 - 8 phút'
             });
         }
     });
 
-    socket.on('acceptInvite', ({ fromSocketId, myUsername }) => {
+    socket.on('acceptInvite', ({ fromSocketId, myUsername, boardSize, timeSeconds }) => {
         const challenger = onlinePlayers[fromSocketId];
         if (!challenger) return;
 
+        const validSizes = [9, 13, 19];
+        const size = validSizes.includes(Number(boardSize)) ? Number(boardSize) : DEFAULT_SIZE;
+        const initialTime = Number(timeSeconds) > 0 ? Number(timeSeconds) : DEFAULT_INITIAL_TIME;
+
         const roomId = `room_${Date.now()}`;
         games[roomId] = {
-            board: Array.from({ length: SIZE }, () => Array(SIZE).fill(0)),
+            size,
+            initialTime,
+            board: Array.from({ length: size }, () => Array(size).fill(0)),
             prevBoard: null,
             turn: 1,
             black: challenger.username,
@@ -246,7 +270,7 @@ io.on('connection', (socket) => {
             captures: { 1: 0, 2: 0 },
             lastMove: null,
             passCount: 0,
-            timeLeft: { 1: INITIAL_TIME, 2: INITIAL_TIME },
+            timeLeft: { 1: initialTime, 2: initialTime },
             lastTurnAt: Date.now()
         };
 
@@ -254,8 +278,8 @@ io.on('connection', (socket) => {
         if (onlinePlayers[socket.id]) onlinePlayers[socket.id].inGame = true;
         broadcastOnlineList();
 
-        io.to(fromSocketId).emit('gameStart', { roomId, color: 1, opponent: myUsername });
-        io.to(socket.id).emit('gameStart', { roomId, color: 2, opponent: challenger.username });
+        io.to(fromSocketId).emit('gameStart', { roomId, color: 1, opponent: myUsername, boardSize: size, timeSeconds: initialTime });
+        io.to(socket.id).emit('gameStart', { roomId, color: 2, opponent: challenger.username, boardSize: size, timeSeconds: initialTime });
     });
 
     socket.on('joinGameRoom', ({ roomId, username }) => {
@@ -320,10 +344,11 @@ io.on('connection', (socket) => {
         const game = games[roomId];
         if (!game) return;
         const live = getLiveTimeLeft(game);
+        const timeText = formatDurationLabel(game.initialTime || DEFAULT_INITIAL_TIME);
         if (loserColor === 1 && live[1] <= 0.5) {
-            finishMatch(roomId, game.white, game.black, `${game.black} (Đen) đã hết 5 phút thời gian!`);
+            finishMatch(roomId, game.white, game.black, `${game.black} (Đen) đã hết ${timeText} thời gian!`);
         } else if (loserColor === 2 && live[2] <= 0.5) {
-            finishMatch(roomId, game.black, game.white, `${game.white} (Trắng) đã hết 5 phút thời gian!`);
+            finishMatch(roomId, game.black, game.white, `${game.white} (Trắng) đã hết ${timeText} thời gian!`);
         }
     });
 
