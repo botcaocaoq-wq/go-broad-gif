@@ -66,10 +66,8 @@
     .btn:active { transform: scale(0.99); }
     .btn-green { background: #16a34a; color: #fff; }
     .btn-blue { background: #3b82f6; color: #fff; }
-    .btn-orange { background: #f59e0b; color: #111827; }
     .btn-red { background: #dc2626; color: #fff; }
-    .btn-gray { background: #374151; color: #f3f4f6; }
-    .btn-sm { padding: 7px 12px; font-size: 13px; width: auto; margin: 0; }
+    .btn-sm { padding: 7px 14px; font-size: 13px; width: auto; margin: 0; }
     .msg-box {
       padding: 10px 12px;
       border-radius: 8px;
@@ -92,10 +90,15 @@
       align-items: center;
       gap: 12px;
     }
-    .profile-info { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .profile-info { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
     .rank-badge {
-      width: 44px; height: 44px; object-fit: contain;
-      background: #111827; border-radius: 8px; padding: 4px; border: 1px solid #374151;
+      width: 62px;
+      height: 62px;
+      object-fit: contain;
+      background: #111827;
+      border-radius: 10px;
+      padding: 4px;
+      border: 1px solid #374151;
     }
     .grid-2 {
       display: grid;
@@ -109,7 +112,11 @@
       border-radius: 12px;
       padding: 16px;
     }
-    .panel h2 { font-size: 17px; color: #f59e0b; margin-bottom: 12px; border-bottom: 1px solid #2e333f; padding-bottom: 8px; }
+    .panel h2 {
+      font-size: 17px; color: #f59e0b; margin-bottom: 12px;
+      border-bottom: 1px solid #2e333f; padding-bottom: 8px;
+      display: flex; justify-content: space-between; align-items: center;
+    }
     .player-row {
       display: flex; justify-content: space-between; align-items: center;
       padding: 9px 10px; background: #16181d; border-radius: 8px; margin-bottom: 8px;
@@ -140,7 +147,6 @@
     <input type="password" id="passwordInput" placeholder="Mật khẩu..." autocomplete="current-password" />
     <button class="btn btn-green" id="btnLogin" onclick="handleAuth('/api/login')">Đăng Nhập</button>
     <button class="btn btn-blue" id="btnRegister" onclick="handleAuth('/api/register')">Đăng Ký Tài Khoản Mới</button>
-    <button class="btn btn-orange" onclick="startOffline()">Chơi Thử 2 Người (Offline)</button>
   </div>
 
   <!-- SẢNH CHÍNH SAU KHI ĐĂNG NHẬP -->
@@ -149,14 +155,11 @@
       <div class="profile-info">
         <img id="myRankImg" class="rank-badge" src="/rank/1.png" onerror="this.onerror=null;this.src='/1.png';" alt="Rank" />
         <div>
-          <div style="font-size:18px;font-weight:700;" id="myUsername">Người chơi</div>
-          <div style="font-size:13px;color:#9ca3af;" id="myStats">Rank: Sơ Nhập | Điểm: 0 | Thắng: 0 - Thua: 0</div>
+          <div style="font-size:19px;font-weight:700;" id="myUsername">Người chơi</div>
+          <div style="font-size:13px;color:#9ca3af;" id="myStats">Nhất Chuyển • Sơ Giai | Điểm: 0 | Thắng: 0 - Thua: 0</div>
         </div>
       </div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;">
-        <button class="btn btn-orange btn-sm" onclick="startOffline()">Chơi Offline</button>
-        <button class="btn btn-gray btn-sm" onclick="exportBackup()">Sao Lưu Dữ Liệu</button>
-        <button class="btn btn-gray btn-sm" onclick="importBackup()">Khôi Phục Dữ Liệu</button>
+      <div>
         <button class="btn btn-red btn-sm" onclick="logout()">Đăng Xuất</button>
       </div>
     </div>
@@ -203,7 +206,10 @@
         </div>
 
         <div class="panel">
-          <h2>Chat Sảnh Thế Giới</h2>
+          <h2>
+            <span>Trò Chuyện</span>
+            <span style="font-size:11px;color:#9ca3af;font-weight:400;">Tự dọn mỗi 5 phút</span>
+          </h2>
           <div class="chat-box" id="chatBox"></div>
           <div style="display:flex;gap:8px;">
             <input type="text" id="chatInput" placeholder="Nhập tin nhắn..." style="margin:0;" onkeydown="if(event.key==='Enter') sendChat()" />
@@ -221,7 +227,7 @@
               <tr>
                 <th>#</th>
                 <th>Kỳ Thủ</th>
-                <th>Rank</th>
+                <th>Cảnh Giới</th>
                 <th>Điểm</th>
                 <th>W / L</th>
               </tr>
@@ -266,7 +272,6 @@
           return;
         }
 
-        // Lưu thông tin đăng nhập vào trình duyệt để không bị văng
         localStorage.setItem('covay_user', JSON.stringify(data.user));
         localStorage.setItem('covay_creds', JSON.stringify({ username, password }));
         enterLobby(data.user);
@@ -286,9 +291,9 @@
 
     function updateProfileUI(user) {
       document.getElementById('myUsername').textContent = user.username;
-      const rank = user.rank || { name: 'Sơ Nhập', icon: '1.png' };
+      const rank = user.rank || { name: 'Nhất Chuyển • Sơ Giai', icon: '1.png' };
       document.getElementById('myStats').textContent =
-        `Rank: ${rank.name} | Điểm: ${user.points || 0} | Thắng: ${user.wins || 0} - Thua: ${user.losses || 0}`;
+        `${rank.name} | Điểm: ${user.points || 0} | Thắng: ${user.wins || 0} - Thua: ${user.losses || 0}`;
       const img = document.getElementById('myRankImg');
       img.src = `/rank/${rank.icon}`;
       img.onerror = function() { this.onerror = null; this.src = `/${rank.icon}`; };
@@ -309,8 +314,8 @@
             <td><b>${idx + 1}</b></td>
             <td>${escapeHtml(u.username)}</td>
             <td>
-              <div style="display:flex;align-items:center;gap:6px;">
-                <img src="/rank/${u.rank.icon}" onerror="this.onerror=null;this.src='/${u.rank.icon}';" style="width:22px;height:22px;object-fit:contain;" />
+              <div style="display:flex;align-items:center;gap:8px;">
+                <img src="/rank/${u.rank.icon}" onerror="this.onerror=null;this.src='/${u.rank.icon}';" style="width:32px;height:32px;object-fit:contain;" />
                 <span>${u.rank.name}</span>
               </div>
             </td>
@@ -327,50 +332,6 @@
       location.reload();
     }
 
-    function startOffline() {
-      const size = document.getElementById('boardSizeSelect') ? document.getElementById('boardSizeSelect').value : '19';
-      const time = document.getElementById('timeSelect') ? document.getElementById('timeSelect').value : '15';
-      sessionStorage.setItem('covay_mode', 'offline');
-      sessionStorage.setItem('covay_size', size);
-      sessionStorage.setItem('covay_time', time);
-      window.location.href = `index1.html?mode=offline&size=${size}&time=${time}`;
-    }
-
-    // Sao lưu & Khôi phục JSON thủ công (bảo vệ tuyệt đối nếu Render reset ổ đĩa miễn phí)
-    async function exportBackup() {
-      const res = await fetch('/api/export-db');
-      const json = await res.json();
-      const blob = new Blob([JSON.stringify(json.data, null, 2)], { type: 'application/json' });
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = `covay_backup_${new Date().toISOString().slice(0,10)}.json`;
-      a.click();
-    }
-
-    function importBackup() {
-      const input = document.createElement('input');
-      input.type = 'file';
-      input.accept = '.json';
-      input.onchange = async (e) => {
-        const file = e.target.files[0];
-        if (!file) return;
-        const text = await file.text();
-        const res = await fetch('/api/import-db', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: text
-        });
-        const data = await res.json();
-        if (data.ok) {
-          alert(`Đã khôi phục thành công ${data.count} tài khoản và điểm Rank!`);
-          loadLeaderboard();
-        } else {
-          alert(data.message || "Lỗi khôi phục dữ liệu!");
-        }
-      };
-      input.click();
-    }
-
     // Sự kiện Socket.IO
     socket.on('online_users', (list) => {
       const container = document.getElementById('onlineList');
@@ -381,8 +342,8 @@
       }
       container.innerHTML = others.map(u => `
         <div class="player-row">
-          <div style="display:flex;align-items:center;gap:8px;">
-            <img src="/rank/${u.rank.icon}" onerror="this.onerror=null;this.src='/${u.rank.icon}';" style="width:28px;height:28px;" />
+          <div style="display:flex;align-items:center;gap:10px;">
+            <img src="/rank/${u.rank.icon}" onerror="this.onerror=null;this.src='/${u.rank.icon}';" style="width:36px;height:36px;object-fit:contain;" />
             <div>
               <div style="font-weight:700;">${escapeHtml(u.username)}</div>
               <div style="font-size:12px;color:#9ca3af;">${u.rank.name} (${u.points}đ) • ${u.status}</div>
@@ -436,6 +397,18 @@
       }
     });
 
+    function appendChatLine(msg) {
+      const box = document.getElementById('chatBox');
+      const div = document.createElement('div');
+      div.className = 'chat-line';
+      div.innerHTML = `<b>${escapeHtml(msg.username)}:</b> ${escapeHtml(msg.text)}`;
+      box.appendChild(div);
+      while (box.children.length > 50) {
+        box.removeChild(box.firstChild);
+      }
+      box.scrollTop = box.scrollHeight;
+    }
+
     function sendChat() {
       const input = document.getElementById('chatInput');
       const text = input.value.trim();
@@ -444,20 +417,30 @@
       input.value = '';
     }
 
-    socket.on('world_chat', (msg) => {
+    socket.on('chat_history', (list) => {
       const box = document.getElementById('chatBox');
-      const div = document.createElement('div');
-      div.className = 'chat-line';
-      div.innerHTML = `<b>${escapeHtml(msg.username)}:</b> ${escapeHtml(msg.text)}`;
-      box.appendChild(div);
-      box.scrollTop = box.scrollHeight;
+      box.innerHTML = '';
+      if (Array.isArray(list)) list.forEach(appendChatLine);
     });
+
+    socket.on('world_chat', (msg) => {
+      appendChatLine(msg);
+    });
+
+    socket.on('clear_chat', () => {
+      const box = document.getElementById('chatBox');
+      if (box) box.innerHTML = '';
+    });
+
+    setInterval(() => {
+      const box = document.getElementById('chatBox');
+      if (box) box.innerHTML = '';
+    }, 5 * 60 * 1000);
 
     function escapeHtml(str) {
       return String(str).replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
     }
 
-    // Tự động đăng nhập lại nếu đã lưu phiên
     window.addEventListener('DOMContentLoaded', async () => {
       const savedCreds = localStorage.getItem('covay_creds');
       if (savedCreds) {
