@@ -17,13 +17,24 @@
         .score-tag { background: #f5b041; color: #000; padding: 2px 8px; border-radius: 12px; font-weight: bold; font-size: 13px; }
         .invite-popup { position: fixed; top: 20px; right: 20px; background: #2ecc71; color: #000; padding: 15px 20px; border-radius: 8px; box-shadow: 0 4px 15px rgba(0,0,0,0.4); z-index: 999; }
         .invite-popup button { width: auto; padding: 6px 14px; margin-right: 8px; background: #1e1e24; color: #fff; }
-        /* Bổ sung hộp chọn chế độ chơi khi mời đối thủ */
+        
+        /* Hộp chọn 3 chế độ chơi */
         .mode-modal { position: fixed; inset: 0; background: rgba(0,0,0,0.7); display: flex; justify-content: center; align-items: center; z-index: 1000; }
         .mode-modal.hidden { display: none; }
         .mode-box { background: #2b2b36; padding: 22px; border-radius: 10px; width: 340px; box-shadow: 0 6px 25px rgba(0,0,0,0.6); text-align: center; }
         .mode-box h3 { margin-top: 0; color: #f5b041; }
         .mode-btn { background: #383846; color: #fff; border: 1px solid #f5b041; margin: 8px 0; padding: 12px; font-size: 14px; transition: 0.2s; }
         .mode-btn:hover { background: #f5b041; color: #1e1e24; }
+
+        /* Hiển thị huy hiệu Rank & Bảng Xếp Hạng */
+        .rank-badge-inline { display: inline-flex; align-items: center; gap: 6px; background: #22222c; padding: 3px 8px; border-radius: 6px; border: 1px solid #444; vertical-align: middle; }
+        .rank-icon { width: 22px; height: 22px; object-fit: contain; vertical-align: middle; }
+        .lb-section { margin-top: 18px; border-top: 1px solid #444; padding-top: 12px; }
+        .lb-list { max-height: 220px; overflow-y: auto; }
+        .lb-item { display: flex; justify-content: space-between; align-items: center; background: #20202a; padding: 8px 12px; border-radius: 6px; margin-bottom: 6px; font-size: 13px; border-left: 3px solid #f5b041; }
+        .lb-left { display: flex; align-items: center; gap: 8px; }
+        .lb-pos { font-weight: bold; color: #f5b041; width: 22px; }
+        .lb-win-tag { background: #2ecc71; color: #000; padding: 2px 7px; border-radius: 10px; font-weight: bold; font-size: 12px; }
     </style>
 </head>
 <body>
@@ -40,7 +51,17 @@
     <div class="box hidden" id="lobbyBox">
         <h2>Sảnh Tìm Đối Thủ</h2>
         <div class="render-badge">
-            <div><strong>Tài khoản:</strong> <span id="myName"></span> | <strong>Điểm:</strong> <span id="myScore">0</span></div>
+            <div>
+                <strong>Tài khoản:</strong> <span id="myName"></span> | 
+                <strong>Điểm:</strong> <span id="myScore">0</span>
+            </div>
+            <div style="margin-top: 6px;">
+                <strong>Hạng hiện tại:</strong> 
+                <span class="rank-badge-inline">
+                    <img id="myRankImg" class="rank-icon" src="rank/1.png" alt="Rank">
+                    <span id="myRankText">Hạng 1 (0/4 win)</span>
+                </span>
+            </div>
             <div style="margin-top: 6px; color: #a0a0b0;">
                 <strong>Liên kết Server Render:</strong><br>
                 <a id="renderLink" href="#" target="_blank" style="color: #2ecc71;">Đang kết nối...</a>
@@ -50,6 +71,12 @@
         <h4>Người chơi đang Online (Mở tab chính):</h4>
         <div id="playerList"></div>
         <p id="emptyMsg" style="color: #888; font-size: 14px; text-align: center;">Chưa có đối thủ nào khác đang mở web...</p>
+
+        <!-- Bảng Xếp Hạng 7 Hạng -->
+        <div class="lb-section">
+            <h4 style="margin: 0 0 10px 0; color: #f5b041;">🏆 Bảng Xếp Hạng (7 Bậc Rank)</h4>
+            <div class="lb-list" id="leaderboardList"></div>
+        </div>
     </div>
 
     <!-- Hộp chọn 3 mức bàn cờ & thời gian khi bấm mời đối thủ -->
@@ -73,6 +100,7 @@
     <script src="/socket.io/socket.io.js"></script>
     <script>
         const socket = io();
+        const RANK_REQ = { 1: 4, 2: 5, 3: 5, 4: 5, 5: 6, 6: 7, 7: 7 };
         let currentUser = sessionStorage.getItem('go_username') || '';
         let pendingInviteData = null;
         let selectedTargetPlayer = null;
@@ -81,8 +109,31 @@
         linkEl.href = window.location.origin;
         linkEl.innerText = window.location.origin;
 
+        function updateMyRankDisplay(score, rank, rankWins) {
+            const r = rank || 1;
+            const w = rankWins || 0;
+            const req = RANK_REQ[r] || 7;
+            document.getElementById('myScore').innerText = score || 0;
+            document.getElementById('myRankImg').src = `rank/${r}.png`;
+            document.getElementById('myRankText').innerText = `Hạng ${r} (${w}/${req} win)`;
+        }
+
         if (currentUser) {
-            enterLobby(currentUser, sessionStorage.getItem('go_score') || 0);
+            enterLobby(
+                currentUser,
+                sessionStorage.getItem('go_score') || 0,
+                Number(sessionStorage.getItem('go_rank')) || 1,
+                Number(sessionStorage.getItem('go_rankWins')) || 0
+            );
+            // Đồng bộ lại dữ liệu mới nhất từ server khi quay về sảnh
+            socket.emit('getUserProfile', { username: currentUser }, (res) => {
+                if (res && res.ok) {
+                    sessionStorage.setItem('go_score', res.score);
+                    sessionStorage.setItem('go_rank', res.rank);
+                    sessionStorage.setItem('go_rankWins', res.rankWins);
+                    updateMyRankDisplay(res.score, res.rank, res.rankWins);
+                }
+            });
         }
 
         function submitAuth(isRegister) {
@@ -95,17 +146,20 @@
                 }
                 sessionStorage.setItem('go_username', username);
                 sessionStorage.setItem('go_score', res.score);
-                enterLobby(username, res.score);
+                sessionStorage.setItem('go_rank', res.rank || 1);
+                sessionStorage.setItem('go_rankWins', res.rankWins || 0);
+                enterLobby(username, res.score, res.rank || 1, res.rankWins || 0);
             });
         }
 
-        function enterLobby(username, score) {
+        function enterLobby(username, score, rank, rankWins) {
             currentUser = username;
             document.getElementById('authBox').classList.add('hidden');
             document.getElementById('lobbyBox').classList.remove('hidden');
             document.getElementById('myName').innerText = username;
-            document.getElementById('myScore').innerText = score;
+            updateMyRankDisplay(score, rank, rankWins);
             socket.emit('setTabActive', { username: currentUser, active: !document.hidden });
+            socket.emit('getLeaderboard', (list) => renderLeaderboard(list));
         }
 
         document.addEventListener('visibilitychange', () => {
@@ -114,9 +168,48 @@
             }
         });
 
+        function renderLeaderboard(list) {
+            const lbContainer = document.getElementById('leaderboardList');
+            if (!lbContainer) return;
+            lbContainer.innerHTML = '';
+            if (!list || list.length === 0) {
+                lbContainer.innerHTML = '<p style="color:#888; font-size:13px; text-align:center;">Chưa có dữ liệu xếp hạng.</p>';
+                return;
+            }
+            list.forEach((item, idx) => {
+                const row = document.createElement('div');
+                row.className = 'lb-item';
+                row.innerHTML = `
+                    <div class="lb-left">
+                        <span class="lb-pos">#${idx + 1}</span>
+                        <img class="rank-icon" src="rank/${item.rank}.png" alt="Hạng ${item.rank}">
+                        <div>
+                            <div><strong>${item.username}</strong></div>
+                            <div style="font-size:11px; color:#aaa;">Hạng ${item.rank}</div>
+                        </div>
+                    </div>
+                    <span class="lb-win-tag">${item.rankWins}/${item.reqWins} win</span>
+                `;
+                lbContainer.appendChild(row);
+            });
+        }
+
+        socket.on('leaderboardUpdate', (list) => {
+            renderLeaderboard(list);
+            if (currentUser && Array.isArray(list)) {
+                const me = list.find(x => x.username === currentUser);
+                if (me) {
+                    sessionStorage.setItem('go_score', me.score);
+                    sessionStorage.setItem('go_rank', me.rank);
+                    sessionStorage.setItem('go_rankWins', me.rankWins);
+                    updateMyRankDisplay(me.score, me.rank, me.rankWins);
+                }
+            }
+        });
+
         function openModeModal(player) {
             selectedTargetPlayer = player;
-            document.getElementById('modeTargetText').innerText = `Đối thủ: ${player.username} (${player.score} điểm)`;
+            document.getElementById('modeTargetText').innerText = `Đối thủ: ${player.username} (Hạng ${player.rank || 1} - ${player.score} điểm)`;
             document.getElementById('modeModal').classList.remove('hidden');
         }
 
@@ -148,20 +241,27 @@
             others.forEach(player => {
                 const div = document.createElement('div');
                 div.className = 'player-item';
-                div.innerHTML = `<span>🟢 <strong>${player.username}</strong> (Bấm để mời)</span> <span class="score-tag">${player.score} điểm</span>`;
+                const r = player.rank || 1;
+                div.innerHTML = `
+                    <span style="display:flex; align-items:center; gap:6px;">
+                        🟢 <img class="rank-icon" src="rank/${r}.png" alt="Hạng ${r}"> 
+                        <strong>${player.username}</strong> (Bấm để mời)
+                    </span> 
+                    <span class="score-tag">Hạng ${r} (${player.rankWins || 0}/${player.reqWins || 4})</span>
+                `;
                 div.onclick = () => openModeModal(player);
                 container.appendChild(div);
             });
         });
 
-        socket.on('receiveInvite', ({ fromSocketId, fromUsername, fromScore, boardSize, timeSeconds, modeLabel }) => {
+        socket.on('receiveInvite', ({ fromSocketId, fromUsername, fromScore, fromRank, boardSize, timeSeconds, modeLabel }) => {
             pendingInviteData = {
                 fromSocketId,
                 boardSize: boardSize || 9,
                 timeSeconds: timeSeconds || 480,
                 modeLabel: modeLabel || '9x9 - 8 phút'
             };
-            document.getElementById('inviteText').innerText = `⚔️ ${fromUsername} (${fromScore} điểm) mời bạn đấu Cờ Vây [${pendingInviteData.modeLabel}]!`;
+            document.getElementById('inviteText').innerText = `⚔️ ${fromUsername} (Hạng ${fromRank || 1}) mời bạn đấu Cờ Vây [${pendingInviteData.modeLabel}]!`;
             document.getElementById('invitePopup').classList.remove('hidden');
         });
 
@@ -186,4 +286,3 @@
     </script>
 </body>
 </html>
-

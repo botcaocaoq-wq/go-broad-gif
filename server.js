@@ -1,5 +1,7 @@
 const express = require('express');
 const http = require('http');
+const fs = require('fs');
+const path = require('path');
 const { Server } = require('socket.io');
 
 const app = express();
@@ -8,7 +10,102 @@ const io = new Server(server);
 
 app.use(express.static(__dirname, { index: 'index1.html' }));
 
-const users = {};
+// ==========================================
+// 1. LƯU TRỮ DỮ LIỆU VĨNH VIỄN TRÊN SERVER
+// ==========================================
+const DATA_FILE = path.join(__dirname, 'users_data.json');
+let users = {};
+
+function loadUsers() {
+    try {
+        if (fs.existsSync(DATA_FILE)) {
+            const raw = fs.readFileSync(DATA_FILE, 'utf8');
+            users = JSON.parse(raw) || {};
+            // Đảm bảo dữ liệu cũ tương thích với hệ thống Rank mới
+            for (const u of Object.keys(users)) {
+                if (typeof users[u].rank !== 'number') users[u].rank = 1;
+                if (typeof users[u].rankWins !== 'number') users[u].rankWins = 0;
+                if (typeof users[u].score !== 'number') users[u].score = 0;
+            }
+        }
+    } catch (err) {
+        console.error('Lỗi đọc file users_data.json:', err);
+        users = {};
+    }
+}
+
+function saveUsers() {
+    try {
+        fs.writeFileSync(DATA_FILE, JSON.stringify(users, null, 2), 'utf8');
+    } catch (err) {
+        console.error('Lỗi ghi file users_data.json:', err);
+    }
+}
+
+loadUsers();
+
+// ==========================================
+// 2. HỆ THỐNG 7 BẬC RANK (KHÔNG CỘNG DỒN WIN)
+// ==========================================
+// Hạng 1: 4 win | Hạng 2: 5 win | Hạng 3: 5 win | Hạng 4: 5 win | Hạng 5: 6 win | Hạng 6: 7 win | Hạng 7: 7 win
+const RANK_REQUIREMENTS = {
+    1: 4,
+    2: 5,
+    3: 5,
+    4: 5,
+    5: 6,
+    6: 7,
+    7: 7
+};
+
+function applyMatchRankResult(winnerName, loserName) {
+    if (users[winnerName]) {
+        const w = users[winnerName];
+        w.score = (w.score || 0) + 1;
+        w.rank = w.rank || 1;
+        w.rankWins = (w.rankWins || 0) + 1;
+
+        const reqWins = RANK_REQUIREMENTS[w.rank] || 7;
+        if (w.rank < 7 && w.rankWins >= reqWins) {
+            // Đủ số win yêu cầu -> Lên hạng tiếp theo và reset số win của hạng mới về 0 (không cộng dồn)
+            w.rank += 1;
+            w.rankWins = 0;
+        } else if (w.rank === 7 && w.rankWins > reqWins) {
+            w.rankWins = reqWins;
+        }
+    }
+
+    if (users[loserName]) {
+        const l = users[loserName];
+        l.rank = l.rank || 1;
+        // Thua 1 trận bị trừ 1 win trong hạng hiện tại (không âm dưới 0)
+        l.rankWins = Math.max(0, (l.rankWins || 0) - 1);
+    }
+
+    saveUsers();
+}
+
+function getLeaderboardData() {
+    return Object.entries(users)
+        .map(([username, data]) => {
+            const rank = data.rank || 1;
+            const rankWins = data.rankWins || 0;
+            const reqWins = RANK_REQUIREMENTS[rank] || 7;
+            return {
+                username,
+                rank,
+                rankWins,
+                reqWins,
+                score: data.score || 0
+            };
+        })
+        .sort((a, b) => {
+            if (b.rank !== a.rank) return b.rank - a.rank;
+            if (b.rankWins !== a.rankWins) return b.rankWins - a.rankWins;
+            return b.score - a.score;
+        });
+}
+
 const onlinePlayers = {};
 const games = {};
 
@@ -16,15 +113,21 @@ function broadcastOnlineList() {
     const list = [];
     for (const [socketId, info] of Object.entries(onlinePlayers)) {
         if (!info.inGame && users[info.username]) {
+            const u = users[info.username];
+            const rank = u.rank || 1;
             list.push({
                 socketId,
                 username: info.username,
-                score: users[info.username].score,
+                score: u.score || 0,
+                rank,
+                rankWins: u.rankWins || 0,
+                reqWins: RANK_REQUIREMENTS[rank] || 7,
                 isFocused: info.isFocused
             });
         }
     }
     io.emit('onlineList', list);
+    io.emit('leaderboardUpdate', getLeaderboardData());
 }
 
 const DEFAULT_SIZE = 9;
@@ -114,7 +217,6 @@ function hasAnyLegalMove(game, color) {
     return false;
 }
 
-// Tính thời gian còn lại chính xác theo mốc thời gian thực của server
 function getLiveTimeLeft(game) {
     const elapsed = (Date.now() - game.lastTurnAt) / 1000;
     return {
@@ -127,7 +229,6 @@ function tryPlayMove(game, col, row, color) {
     const sim = simulateMove(game.board, game.prevBoard, col, row, color);
     if (!sim.ok) return sim;
 
-    // Trừ thời gian thực của lượt vừa đánh và chuyển đồng hồ sang đối thủ
     const live = getLiveTimeLeft(game);
     game.timeLeft[1] = live[1];
     game.timeLeft[2] = live[2];
@@ -188,16 +289,28 @@ function finishMatch(roomId, winner, loser, reason) {
     if (!game) return;
     delete games[roomId];
 
-    if (users[winner]) users[winner].score += 1;
+    // Cập nhật điểm, bậc Rank và số win (thắng +1, thua -1, không cộng dồn khi lên hạng)
+    applyMatchRankResult(winner, loser);
+
+    const wData = users[winner] || { score: 0, rank: 1, rankWins: 0 };
+    const lData = users[loser] || { score: 0, rank: 1, rankWins: 0 };
+
     io.to(roomId).emit('matchOver', {
         winner,
         loser,
         reason,
-        winnerNewScore: users[winner]?.score || 0
+        winnerNewScore: wData.score,
+        winnerRank: wData.rank,
+        winnerRankWins: wData.rankWins,
+        winnerReqWins: RANK_REQUIREMENTS[wData.rank] || 7,
+        loserRank: lData.rank,
+        loserRankWins: lData.rankWins,
+        loserReqWins: RANK_REQUIREMENTS[lData.rank] || 7
     });
+
+    io.emit('leaderboardUpdate', getLeaderboardData());
 }
 
-// Vòng lặp kiểm tra hết giờ trên server mỗi 0.5 giây
 setInterval(() => {
     for (const [roomId, game] of Object.entries(games)) {
         const live = getLiveTimeLeft(game);
@@ -211,20 +324,55 @@ setInterval(() => {
 }, 500);
 
 io.on('connection', (socket) => {
+    socket.emit('leaderboardUpdate', getLeaderboardData());
+
     socket.on('auth', ({ username, password, isRegister }, cb) => {
         username = (username || '').trim();
         if (!username || !password) return cb({ ok: false, msg: 'Vui lòng nhập đủ tên và mật khẩu!' });
 
         if (isRegister) {
             if (users[username]) return cb({ ok: false, msg: 'Tên tài khoản đã tồn tại!' });
-            users[username] = { password, score: 0 };
-            return cb({ ok: true, msg: 'Tạo tài khoản thành công! Điểm ban đầu: 0', score: 0 });
+            users[username] = { password, score: 0, rank: 1, rankWins: 0 };
+            saveUsers();
+            return cb({
+                ok: true,
+                msg: 'Tạo tài khoản thành công! Bắt đầu ở Hạng 1 (0/4 win)',
+                score: 0,
+                rank: 1,
+                rankWins: 0,
+                reqWins: RANK_REQUIREMENTS[1]
+            });
         } else {
             if (!users[username] || users[username].password !== password) {
                 return cb({ ok: false, msg: 'Sai tên tài khoản hoặc mật khẩu!' });
             }
-            return cb({ ok: true, score: users[username].score });
+            const u = users[username];
+            const rank = u.rank || 1;
+            return cb({
+                ok: true,
+                score: u.score || 0,
+                rank,
+                rankWins: u.rankWins || 0,
+                reqWins: RANK_REQUIREMENTS[rank] || 7
+            });
         }
+    });
+
+    socket.on('getUserProfile', ({ username }, cb) => {
+        if (!username || !users[username]) return cb && cb({ ok: false });
+        const u = users[username];
+        const rank = u.rank || 1;
+        cb && cb({
+            ok: true,
+            score: u.score || 0,
+            rank,
+            rankWins: u.rankWins || 0,
+            reqWins: RANK_REQUIREMENTS[rank] || 7
+        });
+    });
+
+    socket.on('getLeaderboard', (cb) => {
+        cb && cb(getLeaderboardData());
     });
 
     socket.on('setTabActive', ({ username, active }) => {
@@ -243,6 +391,7 @@ io.on('connection', (socket) => {
                 fromSocketId: socket.id,
                 fromUsername,
                 fromScore: users[fromUsername]?.score || 0,
+                fromRank: users[fromUsername]?.rank || 1,
                 boardSize: boardSize || DEFAULT_SIZE,
                 timeSeconds: timeSeconds || DEFAULT_INITIAL_TIME,
                 modeLabel: modeLabel || '9x9 - 8 phút'
@@ -286,7 +435,6 @@ io.on('connection', (socket) => {
         const game = games[roomId];
         if (!game) return socket.emit('gameNotFound');
         socket.join(roomId);
-        // Gửi thời gian thực chính xác khi người chơi F5 hoặc mới vào phòng
         socket.emit('syncBoard', {
             ...game,
             timeLeft: getLiveTimeLeft(game)
@@ -367,3 +515,4 @@ io.on('connection', (socket) => {
 
 const PORT = process.env.PORT || 3000;
 server.listen(PORT, () => console.log(`Server chạy tại http://localhost:${PORT}`));
+
