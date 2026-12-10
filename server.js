@@ -1,518 +1,422 @@
 const express = require('express');
 const http = require('http');
+const { Server } = require('socket.io');
 const fs = require('fs');
 const path = require('path');
-const { Server } = require('socket.io');
 
 const app = express();
 const server = http.createServer(app);
-const io = new Server(server);
+const io = new Server(server, {
+  cors: { origin: "*" }
+});
 
-app.use(express.static(__dirname, { index: 'index1.html' }));
+app.use(express.json());
+app.use(express.static(__dirname));
 
 // ==========================================
-// 1. LƯU TRỮ DỮ LIỆU VĨNH VIỄN TRÊN SERVER
+// 1. LƯU TRỮ BỀN VỮNG (TÀI KHOẢN & RANK)
 // ==========================================
-const DATA_FILE = path.join(__dirname, 'users_data.json');
-let users = {};
+// Hỗ trợ cấu hình DATA_DIR qua biến môi trường (VD: gắn Persistent Disk /var/data trên Render)
+// Ngoài ra tự động đồng bộ dự phòng giữa nhiều vị trí để chống mất dữ liệu khi cập nhật/khởi động lại
+const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
+if (!fs.existsSync(DATA_DIR)) {
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+}
 
-function loadUsers() {
+const DB_FILE = path.join(DATA_DIR, 'database.json');
+const BACKUP_FILE = path.join(__dirname, 'database.backup.json');
+
+// Hệ thống Rank theo điểm thắng thua (Win +1, Lose -1)
+// 1.png (Sơ Nhập) -> 7.png (Kỳ Thánh)
+const RANKS = [
+  { level: 1, name: "Sơ Nhập", minPts: 0, icon: "1.png" },
+  { level: 2, name: "Học Đồ", minPts: 3, icon: "2.png" },
+  { level: 3, name: "Kỳ Thủ", minPts: 7, icon: "3.png" },
+  { level: 4, name: "Cao Thủ", minPts: 12, icon: "4.png" },
+  { level: 5, name: "Đại Sư", minPts: 18, icon: "5.png" },
+  { level: 6, name: "Tông Sư", minPts: 25, icon: "6.png" },
+  { level: 7, name: "Kỳ Thánh", minPts: 35, icon: "7.png" }
+];
+
+function getRankInfo(points) {
+  const pts = Math.max(0, Number(points) || 0);
+  let current = RANKS[0];
+  for (const r of RANKS) {
+    if (pts >= r.minPts) current = r;
+  }
+  return current;
+}
+
+function loadDatabase() {
+  for (const file of [DB_FILE, BACKUP_FILE]) {
     try {
-        if (fs.existsSync(DATA_FILE)) {
-            const raw = fs.readFileSync(DATA_FILE, 'utf8');
-            users = JSON.parse(raw) || {};
-            // Đảm bảo dữ liệu cũ tương thích với hệ thống Rank mới
-            for (const u of Object.keys(users)) {
-                if (typeof users[u].rank !== 'number') users[u].rank = 1;
-                if (typeof users[u].rankWins !== 'number') users[u].rankWins = 0;
-                if (typeof users[u].score !== 'number') users[u].score = 0;
-            }
+      if (fs.existsSync(file)) {
+        const raw = fs.readFileSync(file, 'utf8');
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed.users === 'object') {
+          return parsed;
         }
-    } catch (err) {
-        console.error('Lỗi đọc file users_data.json:', err);
-        users = {};
+      }
+    } catch (e) {
+      console.error("Lỗi đọc DB từ", file, e.message);
     }
+  }
+  return { users: {}, updatedAt: Date.now() };
 }
 
-function saveUsers() {
-    try {
-        fs.writeFileSync(DATA_FILE, JSON.stringify(users, null, 2), 'utf8');
-    } catch (err) {
-        console.error('Lỗi ghi file users_data.json:', err);
-    }
+let db = loadDatabase();
+
+function saveDatabase() {
+  db.updatedAt = Date.now();
+  const content = JSON.stringify(db, null, 2);
+  try {
+    fs.writeFileSync(DB_FILE, content, 'utf8');
+  } catch (e) {
+    console.error("Lỗi ghi DB_FILE:", e.message);
+  }
+  try {
+    fs.writeFileSync(BACKUP_FILE, content, 'utf8');
+  } catch (e) {
+    console.error("Lỗi ghi BACKUP_FILE:", e.message);
+  }
 }
 
-loadUsers();
+// Lưu định kỳ mỗi 30 giây & trước khi server tắt (khi deploy/update)
+setInterval(saveDatabase, 30000);
+process.on('SIGTERM', () => { saveDatabase(); process.exit(0); });
+process.on('SIGINT', () => { saveDatabase(); process.exit(0); });
 
 // ==========================================
-// 2. HỆ THỐNG 7 BẬC RANK (KHÔNG CỘNG DỒN WIN)
+// 2. API ĐĂNG KÝ / ĐĂNG NHẬP / BẢNG XẾP HẠNG / BACKUP
 // ==========================================
-// Hạng 1: 4 win | Hạng 2: 5 win | Hạng 3: 5 win | Hạng 4: 5 win | Hạng 5: 6 win | Hạng 6: 7 win | Hạng 7: 7 win
-const RANK_REQUIREMENTS = {
-    1: 4,
-    2: 5,
-    3: 5,
-    4: 5,
-    5: 6,
-    6: 7,
-    7: 7
-};
+app.post('/api/register', (req, res) => {
+  const username = String(req.body.username || '').trim();
+  const password = String(req.body.password || '').trim();
 
-function applyMatchRankResult(winnerName, loserName) {
-    if (users[winnerName]) {
-        const w = users[winnerName];
-        w.score = (w.score || 0) + 1;
-        w.rank = w.rank || 1;
-        w.rankWins = (w.rankWins || 0) + 1;
+  if (!username || !password) {
+    return res.status(400).json({ ok: false, message: "Vui lòng nhập đầy đủ tài khoản và mật khẩu!" });
+  }
+  if (username.length < 2 || username.length > 20) {
+    return res.status(400).json({ ok: false, message: "Tên tài khoản phải từ 2 đến 20 ký tự!" });
+  }
 
-        const reqWins = RANK_REQUIREMENTS[w.rank] || 7;
-        if (w.rank < 7 && w.rankWins >= reqWins) {
-            // Đủ số win yêu cầu -> Lên hạng tiếp theo và reset số win của hạng mới về 0 (không cộng dồn)
-            w.rank += 1;
-            w.rankWins = 0;
-        } else if (w.rank === 7 && w.rankWins > reqWins) {
-            w.rankWins = reqWins;
-        }
+  const key = username.toLowerCase();
+  if (db.users[key]) {
+    return res.status(409).json({ ok: false, message: "Tài khoản này đã tồn tại! Hãy bấm Đăng Nhập." });
+  }
+
+  db.users[key] = {
+    username,
+    password,
+    wins: 0,
+    losses: 0,
+    points: 0,
+    createdAt: Date.now()
+  };
+  saveDatabase();
+
+  const u = db.users[key];
+  const rank = getRankInfo(u.points);
+  res.json({
+    ok: true,
+    user: {
+      username: u.username,
+      wins: u.wins,
+      losses: u.losses,
+      points: u.points,
+      rank
     }
+  });
+});
 
-    if (users[loserName]) {
-        const l = users[loserName];
-        l.rank = l.rank || 1;
-        // Thua 1 trận bị trừ 1 win trong hạng hiện tại (không âm dưới 0)
-        l.rankWins = Math.max(0, (l.rankWins || 0) - 1);
+app.post('/api/login', (req, res) => {
+  const username = String(req.body.username || '').trim();
+  const password = String(req.body.password || '').trim();
+
+  if (!username || !password) {
+    return res.status(400).json({ ok: false, message: "Vui lòng nhập tài khoản và mật khẩu!" });
+  }
+
+  const key = username.toLowerCase();
+  const u = db.users[key];
+  if (!u) {
+    return res.status(404).json({ ok: false, message: "Tài khoản chưa tồn tại! Hãy bấm 'Đăng Ký Tài Khoản Mới'." });
+  }
+  if (u.password !== password) {
+    return res.status(401).json({ ok: false, message: "Sai mật khẩu!" });
+  }
+
+  const rank = getRankInfo(u.points);
+  res.json({
+    ok: true,
+    user: {
+      username: u.username,
+      wins: u.wins,
+      losses: u.losses,
+      points: u.points,
+      rank
     }
+  });
+});
 
-    saveUsers();
-}
+// Lấy thông tin 1 người chơi
+app.get('/api/profile/:username', (req, res) => {
+  const key = String(req.params.username || '').trim().toLowerCase();
+  const u = db.users[key];
+  if (!u) return res.status(404).json({ ok: false, message: "Không tìm thấy người chơi" });
+  res.json({
+    ok: true,
+    user: {
+      username: u.username,
+      wins: u.wins,
+      losses: u.losses,
+      points: u.points,
+      rank: getRankInfo(u.points)
+    }
+  });
+});
 
-function getLeaderboardData() {
-    return Object.entries(users)
-        .map(([username, data]) => {
-            const rank = data.rank || 1;
-            const rankWins = data.rankWins || 0;
-            const reqWins = RANK_REQUIREMENTS[rank] || 7;
-            return {
-                username,
-                rank,
-                rankWins,
-                reqWins,
-                score: data.score || 0
-            };
-        })
-        .sort((a, b) => {
-            if (b.rank !== a.rank) return b.rank - a.rank;
-            if (b.rankWins !== a.rankWins) return b.rankWins - a.rankWins;
-            return b.score - a.score;
-        });
-}
+// Bảng xếp hạng Win/Thua & Rank
+app.get('/api/leaderboard', (req, res) => {
+  const list = Object.values(db.users)
+    .map(u => ({
+      username: u.username,
+      wins: u.wins || 0,
+      losses: u.losses || 0,
+      points: u.points || 0,
+      rank: getRankInfo(u.points || 0)
+    }))
+    .sort((a, b) => (b.points - a.points) || (b.wins - a.wins) || (a.losses - b.losses));
 
-const onlinePlayers = {};
-const games = {};
+  res.json({ ok: true, leaderboard: list });
+});
+
+// API Xuất / Nhập dữ liệu thủ công (đề phòng Render Free Tier xóa đĩa cứng khi redeploy)
+app.get('/api/export-db', (req, res) => {
+  res.json({ ok: true, data: db });
+});
+
+app.post('/api/import-db', (req, res) => {
+  const incoming = req.body && req.body.users ? req.body : (req.body && req.body.data);
+  if (!incoming || typeof incoming.users !== 'object') {
+    return res.status(400).json({ ok: false, message: "Dữ liệu sao lưu không hợp lệ!" });
+  }
+  for (const [key, val] of Object.entries(incoming.users)) {
+    if (val && val.username && val.password) {
+      db.users[key.toLowerCase()] = {
+        username: val.username,
+        password: val.password,
+        wins: Number(val.wins) || 0,
+        losses: Number(val.losses) || 0,
+        points: Math.max(0, Number(val.points) || 0),
+        createdAt: val.createdAt || Date.now()
+      };
+    }
+  }
+  saveDatabase();
+  res.json({ ok: true, count: Object.keys(db.users).length });
+});
+
+// ==========================================
+// 3. SOCKET.IO - SẢNH CHỜ, THÁCH ĐẤU & CẬP NHẬT WIN/LOSE
+// ==========================================
+const onlineUsers = new Map(); // socket.id -> { username, roomId, status }
+const rooms = new Map();       // roomId -> { id, size, timeMinutes, black, white, state, finished }
 
 function broadcastOnlineList() {
-    const list = [];
-    for (const [socketId, info] of Object.entries(onlinePlayers)) {
-        if (!info.inGame && users[info.username]) {
-            const u = users[info.username];
-            const rank = u.rank || 1;
-            list.push({
-                socketId,
-                username: info.username,
-                score: u.score || 0,
-                rank,
-                rankWins: u.rankWins || 0,
-                reqWins: RANK_REQUIREMENTS[rank] || 7,
-                isFocused: info.isFocused
-            });
-        }
-    }
-    io.emit('onlineList', list);
-    io.emit('leaderboardUpdate', getLeaderboardData());
-}
-
-const DEFAULT_SIZE = 9;
-const DEFAULT_INITIAL_TIME = 480; // Mặc định 8 phút = 480 giây
-const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
-const cloneBoard = (b) => b.map(row => [...row]);
-const boardsEqual = (b1, b2) => b1 && b2 && JSON.stringify(b1) === JSON.stringify(b2);
-
-function formatDurationLabel(seconds) {
-    if (seconds >= 3600) {
-        const hrs = Math.round(seconds / 3600);
-        return `${hrs} tiếng`;
-    }
-    const mins = Math.round(seconds / 60);
-    return `${mins} phút`;
-}
-
-function getGroupAndLiberties(board, startCol, startRow) {
-    const size = board.length;
-    const color = board[startCol][startRow];
-    const visited = Array.from({ length: size }, () => Array(size).fill(false));
-    const group = [];
-    const liberties = new Set();
-    const queue = [[startCol, startRow]];
-    visited[startCol][startRow] = true;
-
-    while (queue.length > 0) {
-        const [c, r] = queue.shift();
-        group.push([c, r]);
-        for (const [dc, dr] of DIRS) {
-            const nc = c + dc, nr = r + dr;
-            if (nc >= 0 && nc < size && nr >= 0 && nr < size) {
-                if (board[nc][nr] === 0) {
-                    liberties.add(`${nc},${nr}`);
-                } else if (board[nc][nr] === color && !visited[nc][nr]) {
-                    visited[nc][nr] = true;
-                    queue.push([nc, nr]);
-                }
-            }
-        }
-    }
-    return { group, liberties: liberties.size };
-}
-
-function simulateMove(srcBoard, srcPrevBoard, col, row, color) {
-    const size = srcBoard.length;
-    if (col < 0 || col >= size || row < 0 || row >= size) return { ok: false, msg: 'Tọa độ không hợp lệ!' };
-    if (srcBoard[col][row] !== 0) return { ok: false, msg: 'Ô này đã có quân!' };
-
-    const nextBoard = cloneBoard(srcBoard);
-    nextBoard[col][row] = color;
-    const opponent = color === 1 ? 2 : 1;
-    let capturedCount = 0;
-
-    for (const [dc, dr] of DIRS) {
-        const nc = col + dc, nr = row + dr;
-        if (nc >= 0 && nc < size && nr >= 0 && nr < size && nextBoard[nc][nr] === opponent) {
-            const { group, liberties } = getGroupAndLiberties(nextBoard, nc, nr);
-            if (liberties === 0) {
-                capturedCount += group.length;
-                for (const [gc, gr] of group) nextBoard[gc][gr] = 0;
-            }
-        }
-    }
-
-    const selfCheck = getGroupAndLiberties(nextBoard, col, row);
-    if (capturedCount === 0 && selfCheck.liberties === 0) {
-        return { ok: false, msg: 'Nước đi tự sát không hợp lệ!' };
-    }
-
-    if (boardsEqual(nextBoard, srcPrevBoard)) {
-        return { ok: false, msg: 'Phạm luật Cướp cờ (Ko)! Hãy đánh chỗ khác trước.' };
-    }
-
-    return { ok: true, nextBoard, capturedCount };
-}
-
-function hasAnyLegalMove(game, color) {
-    const size = game.size || game.board.length;
-    for (let c = 0; c < size; c++) {
-        for (let r = 0; r < size; r++) {
-            if (game.board[c][r] === 0 && simulateMove(game.board, game.prevBoard, c, r, color).ok) {
-                return true;
-            }
-        }
-    }
-    return false;
-}
-
-function getLiveTimeLeft(game) {
-    const elapsed = (Date.now() - game.lastTurnAt) / 1000;
-    return {
-        1: game.turn === 1 ? Math.max(0, game.timeLeft[1] - elapsed) : game.timeLeft[1],
-        2: game.turn === 2 ? Math.max(0, game.timeLeft[2] - elapsed) : game.timeLeft[2]
-    };
-}
-
-function tryPlayMove(game, col, row, color) {
-    const sim = simulateMove(game.board, game.prevBoard, col, row, color);
-    if (!sim.ok) return sim;
-
-    const live = getLiveTimeLeft(game);
-    game.timeLeft[1] = live[1];
-    game.timeLeft[2] = live[2];
-    game.lastTurnAt = Date.now();
-
-    game.prevBoard = cloneBoard(game.board);
-    game.board = sim.nextBoard;
-    game.captures[color] += sim.capturedCount;
-    game.lastMove = { col, row };
-    game.turn = color === 1 ? 2 : 1;
-    game.passCount = 0;
-    return { ok: true };
-}
-
-function calculateTerritoryScore(game) {
-    const size = game.size || game.board.length;
-    const visited = Array.from({ length: size }, () => Array(size).fill(false));
-    let blackTerritory = 0, whiteTerritory = 0;
-
-    for (let c = 0; c < size; c++) {
-        for (let r = 0; r < size; r++) {
-            if (game.board[c][r] === 0 && !visited[c][r]) {
-                const region = [];
-                const borders = new Set();
-                const queue = [[c, r]];
-                visited[c][r] = true;
-
-                while (queue.length > 0) {
-                    const [cc, cr] = queue.shift();
-                    region.push([cc, cr]);
-                    for (const [dc, dr] of DIRS) {
-                        const nc = cc + dc, nr = cr + dr;
-                        if (nc >= 0 && nc < size && nr >= 0 && nr < size) {
-                            if (game.board[nc][nr] === 0 && !visited[nc][nr]) {
-                                visited[nc][nr] = true;
-                                queue.push([nc, nr]);
-                            } else if (game.board[nc][nr] !== 0) {
-                                borders.add(game.board[nc][nr]);
-                            }
-                        }
-                    }
-                }
-                if (borders.size === 1) {
-                    if (borders.has(1)) blackTerritory += region.length;
-                    if (borders.has(2)) whiteTerritory += region.length;
-                }
-            }
-        }
-    }
-    return {
-        blackTotal: blackTerritory + game.captures[1],
-        whiteTotal: whiteTerritory + game.captures[2] + 6.5
-    };
-}
-
-function finishMatch(roomId, winner, loser, reason) {
-    const game = games[roomId];
-    if (!game) return;
-    delete games[roomId];
-
-    // Cập nhật điểm, bậc Rank và số win (thắng +1, thua -1, không cộng dồn khi lên hạng)
-    applyMatchRankResult(winner, loser);
-
-    const wData = users[winner] || { score: 0, rank: 1, rankWins: 0 };
-    const lData = users[loser] || { score: 0, rank: 1, rankWins: 0 };
-
-    io.to(roomId).emit('matchOver', {
-        winner,
-        loser,
-        reason,
-        winnerNewScore: wData.score,
-        winnerRank: wData.rank,
-        winnerRankWins: wData.rankWins,
-        winnerReqWins: RANK_REQUIREMENTS[wData.rank] || 7,
-        loserRank: lData.rank,
-        loserRankWins: lData.rankWins,
-        loserReqWins: RANK_REQUIREMENTS[lData.rank] || 7
+  const list = [];
+  for (const [sid, info] of onlineUsers.entries()) {
+    const u = db.users[info.username.toLowerCase()];
+    list.push({
+      socketId: sid,
+      username: info.username,
+      status: info.roomId ? 'Đang đấu' : 'Đang rảnh',
+      wins: u ? u.wins : 0,
+      losses: u ? u.losses : 0,
+      points: u ? u.points : 0,
+      rank: getRankInfo(u ? u.points : 0)
     });
-
-    io.emit('leaderboardUpdate', getLeaderboardData());
+  }
+  io.emit('online_users', list);
 }
-
-setInterval(() => {
-    for (const [roomId, game] of Object.entries(games)) {
-        const live = getLiveTimeLeft(game);
-        const timeText = formatDurationLabel(game.initialTime || DEFAULT_INITIAL_TIME);
-        if (game.turn === 1 && live[1] <= 0) {
-            finishMatch(roomId, game.white, game.black, `${game.black} (Đen) đã hết ${timeText} thời gian!`);
-        } else if (game.turn === 2 && live[2] <= 0) {
-            finishMatch(roomId, game.black, game.white, `${game.white} (Trắng) đã hết ${timeText} thời gian!`);
-        }
-    }
-}, 500);
 
 io.on('connection', (socket) => {
-    socket.emit('leaderboardUpdate', getLeaderboardData());
+  // Đăng nhập socket
+  socket.on('auth_user', (payload) => {
+    const username = String((payload && payload.username) || '').trim();
+    if (!username) return;
+    const key = username.toLowerCase();
+    const u = db.users[key];
+    if (!u) {
+      socket.emit('auth_error', { message: "Tài khoản không tồn tại trên máy chủ!" });
+      return;
+    }
+    onlineUsers.set(socket.id, { username: u.username, roomId: null });
+    socket.emit('auth_success', {
+      username: u.username,
+      wins: u.wins,
+      losses: u.losses,
+      points: u.points,
+      rank: getRankInfo(u.points)
+    });
+    broadcastOnlineList();
+  });
 
-    socket.on('auth', ({ username, password, isRegister }, cb) => {
-        username = (username || '').trim();
-        if (!username || !password) return cb({ ok: false, msg: 'Vui lòng nhập đủ tên và mật khẩu!' });
+  // Chat sảnh chung
+  socket.on('world_chat', (msg) => {
+    const sender = onlineUsers.get(socket.id);
+    const name = sender ? sender.username : (msg.username || 'Khách');
+    const text = String(msg.text || '').trim().slice(0, 300);
+    if (!text) return;
+    io.emit('world_chat', { username: name, text, time: Date.now() });
+  });
 
-        if (isRegister) {
-            if (users[username]) return cb({ ok: false, msg: 'Tên tài khoản đã tồn tại!' });
-            users[username] = { password, score: 0, rank: 1, rankWins: 0 };
-            saveUsers();
-            return cb({
-                ok: true,
-                msg: 'Tạo tài khoản thành công! Bắt đầu ở Hạng 1 (0/4 win)',
-                score: 0,
-                rank: 1,
-                rankWins: 0,
-                reqWins: RANK_REQUIREMENTS[1]
-            });
-        } else {
-            if (!users[username] || users[username].password !== password) {
-                return cb({ ok: false, msg: 'Sai tên tài khoản hoặc mật khẩu!' });
-            }
-            const u = users[username];
-            const rank = u.rank || 1;
-            return cb({
-                ok: true,
-                score: u.score || 0,
-                rank,
-                rankWins: u.rankWins || 0,
-                reqWins: RANK_REQUIREMENTS[rank] || 7
-            });
-        }
+  // Gửi lời mời thách đấu
+  socket.on('send_challenge', ({ targetSocketId, size, timeMinutes }) => {
+    const from = onlineUsers.get(socket.id);
+    const target = onlineUsers.get(targetSocketId);
+    if (!from || !target) return;
+    if (target.roomId) {
+      socket.emit('toast', { message: `${target.username} đang trong trận khác!` });
+      return;
+    }
+    io.to(targetSocketId).emit('receive_challenge', {
+      fromSocketId: socket.id,
+      fromUsername: from.username,
+      size: Number(size) || 19,
+      timeMinutes: Number(timeMinutes) || 15
+    });
+  });
+
+  // Chấp nhận thách đấu -> Tạo phòng chơi
+  socket.on('accept_challenge', ({ fromSocketId, size, timeMinutes }) => {
+    const challenger = onlineUsers.get(fromSocketId);
+    const accepter = onlineUsers.get(socket.id);
+    if (!challenger || !accepter) return;
+
+    const roomId = `room_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
+    const boardSize = [9, 13, 19].includes(Number(size)) ? Number(size) : 19;
+    const mins = Number(timeMinutes) || 15;
+
+    const room = {
+      id: roomId,
+      size: boardSize,
+      timeMinutes: mins,
+      black: challenger.username,
+      white: accepter.username,
+      finished: false
+    };
+    rooms.set(roomId, room);
+
+    challenger.roomId = roomId;
+    accepter.roomId = roomId;
+
+    const s1 = io.sockets.sockets.get(fromSocketId);
+    if (s1) s1.join(roomId);
+    socket.join(roomId);
+
+    io.to(fromSocketId).emit('match_start', {
+      roomId,
+      color: 'black',
+      opponent: accepter.username,
+      size: boardSize,
+      timeMinutes: mins
+    });
+    socket.emit('match_start', {
+      roomId,
+      color: 'white',
+      opponent: challenger.username,
+      size: boardSize,
+      timeMinutes: mins
     });
 
-    socket.on('getUserProfile', ({ username }, cb) => {
-        if (!username || !users[username]) return cb && cb({ ok: false });
-        const u = users[username];
-        const rank = u.rank || 1;
-        cb && cb({
-            ok: true,
-            score: u.score || 0,
-            rank,
-            rankWins: u.rankWins || 0,
-            reqWins: RANK_REQUIREMENTS[rank] || 7
-        });
+    broadcastOnlineList();
+  });
+
+  // Tham gia lại phòng nếu tải lại trang bàn cờ
+  socket.on('join_room', ({ roomId, username }) => {
+    if (!roomId) return;
+    socket.join(roomId);
+    if (username && db.users[username.toLowerCase()]) {
+      onlineUsers.set(socket.id, { username, roomId });
+      broadcastOnlineList();
+    }
+  });
+
+  // Đồng bộ nước đi / xóa nước đi / đầu hàng
+  socket.on('game_move', (data) => {
+    if (data && data.roomId) {
+      socket.to(data.roomId).emit('game_move', data);
+    }
+  });
+
+  socket.on('game_undo', (data) => {
+    if (data && data.roomId) {
+      socket.to(data.roomId).emit('game_undo', data);
+    }
+  });
+
+  // Kết thúc trận & Cộng +1 Win / Trừ -1 Lose vĩnh viễn trên Server
+  socket.on('report_match_result', ({ roomId, winnerUsername, loserUsername }) => {
+    const winKey = String(winnerUsername || '').trim().toLowerCase();
+    const loseKey = String(loserUsername || '').trim().toLowerCase();
+
+    if (roomId && rooms.has(roomId)) {
+      const r = rooms.get(roomId);
+      if (r.finished) return; // Tránh cộng trùng 2 lần
+      r.finished = true;
+    }
+
+    if (winKey && db.users[winKey]) {
+      db.users[winKey].wins = (db.users[winKey].wins || 0) + 1;
+      db.users[winKey].points = (db.users[winKey].points || 0) + 1;
+    }
+    if (loseKey && db.users[loseKey]) {
+      db.users[loseKey].losses = (db.users[loseKey].losses || 0) + 1;
+      db.users[loseKey].points = Math.max(0, (db.users[loseKey].points || 0) - 1);
+    }
+
+    saveDatabase();
+
+    io.emit('stats_updated', {
+      winner: winKey && db.users[winKey] ? {
+        username: db.users[winKey].username,
+        wins: db.users[winKey].wins,
+        losses: db.users[winKey].losses,
+        points: db.users[winKey].points,
+        rank: getRankInfo(db.users[winKey].points)
+      } : null,
+      loser: loseKey && db.users[loseKey] ? {
+        username: db.users[loseKey].username,
+        wins: db.users[loseKey].wins,
+        losses: db.users[loseKey].losses,
+        points: db.users[loseKey].points,
+        rank: getRankInfo(db.users[loseKey].points)
+      } : null
     });
+  });
 
-    socket.on('getLeaderboard', (cb) => {
-        cb && cb(getLeaderboardData());
-    });
+  socket.on('leave_room', () => {
+    const info = onlineUsers.get(socket.id);
+    if (info && info.roomId) {
+      socket.leave(info.roomId);
+      info.roomId = null;
+      broadcastOnlineList();
+    }
+  });
 
-    socket.on('setTabActive', ({ username, active }) => {
-        if (!username || !users[username]) return;
-        onlinePlayers[socket.id] = {
-            username,
-            inGame: onlinePlayers[socket.id]?.inGame || false,
-            isFocused: active
-        };
-        broadcastOnlineList();
-    });
+  socket.on('disconnect', () => {
+    onlineUsers.delete(socket.id);
+    broadcastOnlineList();
+  });
+});
 
-    socket.on('sendInvite', ({ targetSocketId, fromUsername, boardSize, timeSeconds, modeLabel }) => {
-        if (onlinePlayers[targetSocketId] && !onlinePlayers[targetSocketId].inGame) {
-            io.to(targetSocketId).emit('receiveInvite', {
-                fromSocketId: socket.id,
-                fromUsername,
-                fromScore: users[fromUsername]?.score || 0,
-                fromRank: users[fromUsername]?.rank || 1,
-                boardSize: boardSize || DEFAULT_SIZE,
-                timeSeconds: timeSeconds || DEFAULT_INITIAL_TIME,
-                modeLabel: modeLabel || '9x9 - 8 phút'
-            });
-        }
-    });
-
-    socket.on('acceptInvite', ({ fromSocketId, myUsername, boardSize, timeSeconds }) => {
-        const challenger = onlinePlayers[fromSocketId];
-        if (!challenger) return;
-
-        const validSizes = [9, 13, 19];
-        const size = validSizes.includes(Number(boardSize)) ? Number(boardSize) : DEFAULT_SIZE;
-        const initialTime = Number(timeSeconds) > 0 ? Number(timeSeconds) : DEFAULT_INITIAL_TIME;
-
-        const roomId = `room_${Date.now()}`;
-        games[roomId] = {
-            size,
-            initialTime,
-            board: Array.from({ length: size }, () => Array(size).fill(0)),
-            prevBoard: null,
-            turn: 1,
-            black: challenger.username,
-            white: myUsername,
-            captures: { 1: 0, 2: 0 },
-            lastMove: null,
-            passCount: 0,
-            timeLeft: { 1: initialTime, 2: initialTime },
-            lastTurnAt: Date.now()
-        };
-
-        onlinePlayers[fromSocketId].inGame = true;
-        if (onlinePlayers[socket.id]) onlinePlayers[socket.id].inGame = true;
-        broadcastOnlineList();
-
-        io.to(fromSocketId).emit('gameStart', { roomId, color: 1, opponent: myUsername, boardSize: size, timeSeconds: initialTime });
-        io.to(socket.id).emit('gameStart', { roomId, color: 2, opponent: challenger.username, boardSize: size, timeSeconds: initialTime });
-    });
-
-    socket.on('joinGameRoom', ({ roomId, username }) => {
-        const game = games[roomId];
-        if (!game) return socket.emit('gameNotFound');
-        socket.join(roomId);
-        socket.emit('syncBoard', {
-            ...game,
-            timeLeft: getLiveTimeLeft(game)
-        });
-    });
-
-    socket.on('playMove', ({ roomId, col, row, username }) => {
-        const game = games[roomId];
-        if (!game) return;
-        const playerColor = game.black === username ? 1 : (game.white === username ? 2 : 0);
-        if (playerColor !== game.turn) return;
-
-        const res = tryPlayMove(game, col, row, playerColor);
-        if (!res.ok) return socket.emit('invalidMove', res.msg);
-
-        io.to(roomId).emit('syncBoard', {
-            ...game,
-            timeLeft: getLiveTimeLeft(game)
-        });
-
-        if (!hasAnyLegalMove(game, game.turn)) {
-            const loserName = game.turn === 1 ? game.black : game.white;
-            const winnerName = game.turn === 1 ? game.white : game.black;
-            finishMatch(roomId, winnerName, loserName, `${loserName} không còn nước đi hợp lệ!`);
-        }
-    });
-
-    socket.on('passTurn', ({ roomId, username }) => {
-        const game = games[roomId];
-        if (!game) return;
-        const playerColor = game.black === username ? 1 : 2;
-        if (playerColor !== game.turn) return;
-
-        const live = getLiveTimeLeft(game);
-        game.timeLeft[1] = live[1];
-        game.timeLeft[2] = live[2];
-        game.lastTurnAt = Date.now();
-
-        game.passCount++;
-        if (game.passCount >= 2) {
-            const score = calculateTerritoryScore(game);
-            const winner = score.blackTotal > score.whiteTotal ? game.black : game.white;
-            const loser = winner === game.black ? game.white : game.black;
-            finishMatch(roomId, winner, loser, `Đất + Tù binh — Đen: ${score.blackTotal} | Trắng: ${score.whiteTotal} (gồm 6.5 Komi)`);
-        } else {
-            game.turn = playerColor === 1 ? 2 : 1;
-            io.to(roomId).emit('syncBoard', {
-                ...game,
-                timeLeft: getLiveTimeLeft(game)
-            });
-        }
-    });
-
-    socket.on('claimTimeout', ({ roomId, loserColor }) => {
-        const game = games[roomId];
-        if (!game) return;
-        const live = getLiveTimeLeft(game);
-        const timeText = formatDurationLabel(game.initialTime || DEFAULT_INITIAL_TIME);
-        if (loserColor === 1 && live[1] <= 0.5) {
-            finishMatch(roomId, game.white, game.black, `${game.black} (Đen) đã hết ${timeText} thời gian!`);
-        } else if (loserColor === 2 && live[2] <= 0.5) {
-            finishMatch(roomId, game.black, game.white, `${game.white} (Trắng) đã hết ${timeText} thời gian!`);
-        }
-    });
-
-    socket.on('resignGame', ({ roomId, username }) => {
-        const game = games[roomId];
-        if (!game) return;
-        const winner = game.black === username ? game.white : game.black;
-        finishMatch(roomId, winner, username, `${username} đã đầu hàng`);
-    });
-
-    socket.on('disconnect', () => {
-        delete onlinePlayers[socket.id];
-        broadcastOnlineList();
-    });
+// Route mặc định
+app.get('/', (req, res) => {
+  res.sendFile(path.join(__dirname, 'index.html'));
 });
 
 const PORT = process.env.PORT || 3000;
-server.listen(PORT, () => console.log(`Server chạy tại http://localhost:${PORT}`));
-
+server.listen(PORT, () => {
+  console.log(`Server Cờ Vây đang chạy tại cổng ${PORT} | Kho lưu trữ: ${DB_FILE}`);
+});

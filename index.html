@@ -1,1017 +1,482 @@
 <!DOCTYPE html>
 <html lang="vi">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Cờ Vây - Thi Đấu Chuẩn</title>
-    <style>
-        * { box-sizing: border-box; }
-        body {
-            background-color: #18181f;
-            background-size: cover;
-            background-position: center;
-            background-attachment: fixed;
-            color: #fff;
-            font-family: Arial, sans-serif;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            margin: 0;
-            padding: 8px;
-            user-select: none;
-            min-height: 100vh;
-            transition: background-image 0.3s ease;
-        }
-        .hud {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 8px;
-            align-items: center;
-            justify-content: center;
-            width: 100%;
-            max-width: 960px;
-            background: rgba(30, 30, 40, 0.94);
-            backdrop-filter: blur(6px);
-            padding: 8px 12px;
-            border-radius: 10px;
-            margin-bottom: 10px;
-            box-shadow: 0 4px 15px rgba(0,0,0,0.5);
-            border: 1px solid rgba(255,255,255,0.08);
-        }
-        .stat-box {
-            background: #14141b;
-            padding: 6px 10px;
-            border-radius: 6px;
-            font-size: 13px;
-            display: flex;
-            align-items: center;
-            gap: 6px;
-            white-space: nowrap;
-        }
-        .rank-badge {
-            width: 22px;
-            height: 22px;
-            object-fit: contain;
-            vertical-align: middle;
-        }
-        .clock-box {
-            background: #14141b;
-            padding: 6px 12px;
-            border-radius: 6px;
-            font-size: 14px;
-            font-weight: bold;
-            border: 2px solid transparent;
-            transition: 0.2s;
-            white-space: nowrap;
-        }
-        .clock-active {
-            border-color: #f5b041;
-            color: #f5b041;
-            box-shadow: 0 0 10px rgba(245, 176, 65, 0.25);
-        }
-        .clock-danger {
-            background: #c0392b !important;
-            border-color: #ff7675 !important;
-            color: #fff !important;
-            animation: pulse 0.8s infinite;
-        }
-        @keyframes pulse {
-            0% { transform: scale(1); }
-            50% { transform: scale(1.04); }
-            100% { transform: scale(1); }
-        }
-        canvas {
-            box-shadow: 0 12px 35px rgba(0,0,0,0.85);
-            cursor: pointer;
-            width: min(92vw, 76vh);
-            height: min(92vw, 76vh);
-            border-radius: 8px;
-        }
-        button, select {
-            padding: 6px 11px;
-            border: none;
-            border-radius: 6px;
-            font-weight: bold;
-            font-size: 13px;
-            cursor: pointer;
-            transition: 0.2s;
-            white-space: nowrap;
-        }
-        select {
-            background: #2b2b36;
-            color: #f5b041;
-            border: 1px solid #f5b041;
-        }
-        button:hover { opacity: 0.88; }
-        .btn-pass { background: #f39c12; color: #000; }
-        .btn-resign { background: #e74c3c; color: #fff; }
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cờ Vây Trực Tuyến - Sảnh Tìm Đối Thủ</title>
+  <script src="/socket.io/socket.io.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+    body {
+      background: #13151a;
+      color: #f1f5f9;
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 16px;
+    }
+    .card {
+      background: #1e2128;
+      border: 1px solid #2e333f;
+      border-radius: 14px;
+      padding: 28px 24px;
+      width: 100%;
+      max-width: 480px;
+      box-shadow: 0 12px 32px rgba(0,0,0,0.45);
+    }
+    .lobby-wrap {
+      width: 100%;
+      max-width: 1050px;
+      display: none;
+      gap: 16px;
+      flex-direction: column;
+    }
+    h1 {
+      color: #f59e0b;
+      text-align: center;
+      font-size: 26px;
+      margin-bottom: 20px;
+      font-weight: 800;
+    }
+    input, select {
+      width: 100%;
+      padding: 13px 15px;
+      border-radius: 8px;
+      border: 1px solid #374151;
+      background: #e5e7eb;
+      color: #111827;
+      font-size: 15px;
+      margin-bottom: 12px;
+      outline: none;
+    }
+    input:focus, select:focus { border-color: #f59e0b; box-shadow: 0 0 0 2px rgba(245,158,11,0.3); }
+    .btn {
+      width: 100%;
+      padding: 13px;
+      border: none;
+      border-radius: 8px;
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+      margin-bottom: 10px;
+      transition: opacity 0.15s, transform 0.1s;
+    }
+    .btn:hover { opacity: 0.92; }
+    .btn:active { transform: scale(0.99); }
+    .btn-green { background: #16a34a; color: #fff; }
+    .btn-blue { background: #3b82f6; color: #fff; }
+    .btn-orange { background: #f59e0b; color: #111827; }
+    .btn-red { background: #dc2626; color: #fff; }
+    .btn-gray { background: #374151; color: #f3f4f6; }
+    .btn-sm { padding: 7px 12px; font-size: 13px; width: auto; margin: 0; }
+    .msg-box {
+      padding: 10px 12px;
+      border-radius: 8px;
+      font-size: 14px;
+      margin-bottom: 12px;
+      display: none;
+    }
+    .msg-err { background: rgba(220,38,38,0.2); border: 1px solid #ef4444; color: #fca5a5; }
+    .msg-ok { background: rgba(22,163,74,0.2); border: 1px solid #22c55e; color: #86efac; }
 
-        .setting-fab {
-            position: fixed;
-            bottom: 18px;
-            right: 18px;
-            width: 50px;
-            height: 50px;
-            border-radius: 50%;
-            background: #2b2b36;
-            color: #f5b041;
-            font-size: 24px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            box-shadow: 0 4px 16px rgba(0,0,0,0.65);
-            border: 2px solid #f5b041;
-            cursor: pointer;
-            z-index: 950;
-            transition: transform 0.25s;
-        }
-        .setting-fab:hover {
-            transform: rotate(45deg) scale(1.08);
-        }
-
-        .setting-modal {
-            position: fixed;
-            bottom: 80px;
-            right: 18px;
-            width: 380px;
-            max-width: 92vw;
-            height: 460px;
-            max-height: 78vh;
-            background: #22222c;
-            border: 2px solid #f5b041;
-            border-radius: 12px;
-            box-shadow: 0 12px 35px rgba(0,0,0,0.85);
-            z-index: 960;
-            overflow: hidden;
-            display: flex;
-            flex-direction: column;
-        }
-        .setting-modal-header {
-            background: #181820;
-            padding: 8px 14px;
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            border-bottom: 1px solid #383846;
-            font-size: 14px;
-            font-weight: bold;
-            color: #f5b041;
-        }
-        .setting-modal iframe {
-            width: 100%;
-            flex: 1;
-            border: none;
-            background: #1c1c24;
-        }
-
-        .overlay {
-            position: fixed; inset: 0; background: rgba(0,0,0,0.88);
-            display: flex; flex-direction: column; justify-content: center; align-items: center;
-            z-index: 1000; text-align: center;
-        }
-        .hidden { display: none !important; }
-    </style>
+    /* Giao diện sảnh sau khi đăng nhập */
+    .top-bar {
+      background: #1e2128;
+      border: 1px solid #2e333f;
+      border-radius: 12px;
+      padding: 14px 18px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+    .profile-info { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .rank-badge {
+      width: 44px; height: 44px; object-fit: contain;
+      background: #111827; border-radius: 8px; padding: 4px; border: 1px solid #374151;
+    }
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1.2fr 1fr;
+      gap: 16px;
+    }
+    @media (max-width: 820px) { .grid-2 { grid-template-columns: 1fr; } }
+    .panel {
+      background: #1e2128;
+      border: 1px solid #2e333f;
+      border-radius: 12px;
+      padding: 16px;
+    }
+    .panel h2 { font-size: 17px; color: #f59e0b; margin-bottom: 12px; border-bottom: 1px solid #2e333f; padding-bottom: 8px; }
+    .player-row {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 9px 10px; background: #16181d; border-radius: 8px; margin-bottom: 8px;
+      gap: 8px;
+    }
+    .chat-box {
+      height: 210px; overflow-y: auto; background: #13151a;
+      border: 1px solid #2e333f; border-radius: 8px; padding: 10px; margin-bottom: 10px;
+      font-size: 14px;
+    }
+    .chat-line { margin-bottom: 6px; word-break: break-word; }
+    .chat-line b { color: #f59e0b; }
+    table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    th, td { padding: 8px 6px; text-align: left; border-bottom: 1px solid #2e333f; }
+    th { color: #9ca3af; font-weight: 600; }
+    .setting-row { display: flex; gap: 10px; margin-bottom: 10px; }
+    .setting-row > div { flex: 1; }
+    label { display: block; font-size: 12px; color: #9ca3af; margin-bottom: 4px; }
+  </style>
 </head>
 <body>
 
-    <div class="hud">
-        <div class="stat-box" id="playerLabel">
-            <img id="myRankImg" class="rank-badge" src="/rank/1.png" alt="Rank">
-            <span id="playerText">Chế độ: Chơi thử 2 người</span>
+  <!-- KHUNG ĐĂNG NHẬP / ĐĂNG KÝ -->
+  <div class="card" id="authCard">
+    <h1>Sảnh Tìm Đối Thủ</h1>
+    <div id="authMsg" class="msg-box"></div>
+    <input type="text" id="usernameInput" placeholder="Tên tài khoản..." autocomplete="username" />
+    <input type="password" id="passwordInput" placeholder="Mật khẩu..." autocomplete="current-password" />
+    <button class="btn btn-green" id="btnLogin" onclick="handleAuth('/api/login')">Đăng Nhập</button>
+    <button class="btn btn-blue" id="btnRegister" onclick="handleAuth('/api/register')">Đăng Ký Tài Khoản Mới</button>
+    <button class="btn btn-orange" onclick="startOffline()">Chơi Thử 2 Người (Offline)</button>
+  </div>
+
+  <!-- SẢNH CHÍNH SAU KHI ĐĂNG NHẬP -->
+  <div class="lobby-wrap" id="lobbyWrap">
+    <div class="top-bar">
+      <div class="profile-info">
+        <img id="myRankImg" class="rank-badge" src="/rank/1.png" onerror="this.onerror=null;this.src='/1.png';" alt="Rank" />
+        <div>
+          <div style="font-size:18px;font-weight:700;" id="myUsername">Người chơi</div>
+          <div style="font-size:13px;color:#9ca3af;" id="myStats">Rank: Sơ Nhập | Điểm: 0 | Thắng: 0 - Thua: 0</div>
+        </div>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button class="btn btn-orange btn-sm" onclick="startOffline()">Chơi Offline</button>
+        <button class="btn btn-gray btn-sm" onclick="exportBackup()">Sao Lưu Dữ Liệu</button>
+        <button class="btn btn-gray btn-sm" onclick="importBackup()">Khôi Phục Dữ Liệu</button>
+        <button class="btn btn-red btn-sm" onclick="logout()">Đăng Xuất</button>
+      </div>
+    </div>
+
+    <!-- Hộp thông báo lời mời thách đấu -->
+    <div id="challengeBanner" class="panel" style="display:none;border-color:#f59e0b;background:#262118;">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+        <div id="challengeText" style="font-weight:700;color:#fbbf24;"></div>
+        <div style="display:flex;gap:8px;">
+          <button class="btn btn-green btn-sm" id="btnAcceptChallenge">Chấp Nhận</button>
+          <button class="btn btn-red btn-sm" onclick="document.getElementById('challengeBanner').style.display='none'">Từ Chối</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <!-- CỘT TRÁI: CÀI ĐẶT TRẬN & NGƯỜI CHƠI ONLINE -->
+      <div style="display:flex;flex-direction:column;gap:16px;">
+        <div class="panel">
+          <h2>Tùy Chọn Thách Đấu & Người Chơi Online</h2>
+          <div class="setting-row">
+            <div>
+              <label>Kích thước bàn cờ</label>
+              <select id="boardSizeSelect">
+                <option value="19" selected>19 x 19 (Tiêu chuẩn)</option>
+                <option value="13">13 x 13 (Trung bình)</option>
+                <option value="9">9 x 9 (Đánh nhanh)</option>
+              </select>
+            </div>
+            <div>
+              <label>Thời gian mỗi bên</label>
+              <select id="timeSelect">
+                <option value="5">5 phút</option>
+                <option value="15" selected>15 phút</option>
+                <option value="30">30 phút</option>
+                <option value="60">1 tiếng</option>
+                <option value="120">2 tiếng</option>
+              </select>
+            </div>
+          </div>
+          <div id="onlineList">
+            <div style="color:#9ca3af;font-size:14px;">Đang tải danh sách người chơi...</div>
+          </div>
         </div>
 
-        <select id="offlineModeSelect" onchange="changeOfflineMode(this.value)" title="Chọn kích thước bàn cờ & thời gian">
-            <option value="9">Bàn 9x9 (8 phút)</option>
-            <option value="13">Bàn 13x13 (40 phút)</option>
-            <option value="19">Bàn 19x19 (2 tiếng)</option>
-        </select>
-
-        <div class="clock-box clock-active" id="clockBlack">⚫ Đen: 08:00</div>
-        <div class="clock-box" id="clockWhite">⚪ Trắng: 08:00</div>
-        <div class="stat-box">Tù binh — Đen: <strong id="blackCap">0</strong> | Trắng: <strong id="whiteCap">0</strong></div>
-        <button class="btn-pass" onclick="handlePass()">Bỏ Lượt (Pass)</button>
-        <button class="btn-resign" onclick="handleResign()">Đầu Hàng</button>
-    </div>
-
-    <canvas id="goCanvas" width="900" height="900"></canvas>
-
-    <button class="setting-fab" onclick="toggleSettingPanel()" title="Cài đặt cá nhân">⚙️</button>
-
-    <div class="setting-modal hidden" id="settingModal">
-        <div class="setting-modal-header">
-            <span id="settingOwnerLabel">⚙️ Cài đặt cá nhân</span>
-            <button onclick="toggleSettingPanel()" style="background:#e74c3c; color:#fff; padding:3px 9px; font-size:12px;">Đóng ✕</button>
+        <div class="panel">
+          <h2>Chat Sảnh Thế Giới</h2>
+          <div class="chat-box" id="chatBox"></div>
+          <div style="display:flex;gap:8px;">
+            <input type="text" id="chatInput" placeholder="Nhập tin nhắn..." style="margin:0;" onkeydown="if(event.key==='Enter') sendChat()" />
+            <button class="btn btn-blue btn-sm" onclick="sendChat()">Gửi</button>
+          </div>
         </div>
-        <iframe id="settingFrame" src="about:blank"></iframe>
+      </div>
+
+      <!-- CỘT PHẢI: BẢNG XẾP HẠNG WIN/THUA -->
+      <div class="panel">
+        <h2>Bảng Xếp Hạng Kỳ Thủ (Win +1 / Lose -1)</h2>
+        <div style="overflow-x:auto;">
+          <table>
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Kỳ Thủ</th>
+                <th>Rank</th>
+                <th>Điểm</th>
+                <th>W / L</th>
+              </tr>
+            </thead>
+            <tbody id="leaderboardBody">
+              <tr><td colspan="5" style="color:#9ca3af;">Đang tải...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
     </div>
+  </div>
 
-    <div class="overlay hidden" id="endOverlay">
-        <h1 id="endTitle" style="font-size: 46px; margin-bottom: 8px;"></h1>
-        <p id="endReason" style="font-size: 19px; color: #ccc; margin-bottom: 24px;"></p>
-        <button onclick="exitMatch()" style="padding: 12px 26px; font-size: 16px; background: #2ecc71; color: #000;">Quay về sảnh</button>
-    </div>
+  <script>
+    const socket = io();
+    let currentUser = null;
 
-    <audio id="bgmPlayer" loop></audio>
+    function showMsg(text, isError = true) {
+      const box = document.getElementById('authMsg');
+      box.textContent = text;
+      box.className = 'msg-box ' + (isError ? 'msg-err' : 'msg-ok');
+      box.style.display = 'block';
+    }
 
-    <script src="/socket.io/socket.io.js"></script>
-    <script>
-        const canvas = document.getElementById('goCanvas');
-        const ctx = canvas.getContext('2d');
+    async function handleAuth(endpoint) {
+      const username = document.getElementById('usernameInput').value.trim();
+      const password = document.getElementById('passwordInput').value.trim();
+      if (!username || !password) {
+        showMsg("Vui lòng nhập đầy đủ tên tài khoản và mật khẩu!");
+        return;
+      }
 
-        const BOARD_CONFIGS = {
-            9: {
-                gridSize: 9,
-                timeSec: 8 * 60,
-                komi: 6.5,
-                margin: 110,
-                cols: ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I'],
-                hoshi: [[2, 2], [6, 2], [4, 4], [2, 6], [6, 6]]
-            },
-            13: {
-                gridSize: 13,
-                timeSec: 40 * 60,
-                komi: 6.5,
-                margin: 90,
-                cols: ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'J', 'K', 'L', 'M', 'N'],
-                hoshi: [[3, 3], [9, 3], [6, 6], [3, 9], [9, 9]]
-            },
-            19: {
-                gridSize: 19,
-                timeSec: 120 * 60,
-                komi: 7.5,
-                margin: 72,
-                cols: ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T'],
-                hoshi: [
-                    [3, 3], [9, 3], [15, 3],
-                    [3, 9], [9, 9], [15, 9],
-                    [3, 15], [9, 15], [15, 15]
-                ]
-            }
-        };
-
-        const urlParams = new URLSearchParams(window.location.search);
-        const paramSize = Number(urlParams.get('size') || 0);
-        const paramTime = Number(urlParams.get('time') || 0);
-
-        const username = sessionStorage.getItem('go_username') || 'guest';
-        const roomId = sessionStorage.getItem('go_roomId');
-        const myColor = Number(sessionStorage.getItem('go_color') || 0);
-        const opponent = sessionStorage.getItem('go_opponent') || 'Đối thủ';
-        const isOnline = Boolean(sessionStorage.getItem('go_username') && roomId && typeof io !== 'undefined');
-        const socket = isOnline ? io() : null;
-
-        // Tự động xác định kích thước bàn cờ từ URL -> sessionStorage -> suy luận theo thời gian
-        let storedTime = paramTime || Number(sessionStorage.getItem('go_initialTime') || 0);
-        let selectedSize = paramSize || Number(sessionStorage.getItem('go_gridSize') || 0);
-
-        if (!BOARD_CONFIGS[selectedSize]) {
-            if (storedTime >= 5000) selectedSize = 19;
-            else if (storedTime >= 1500) selectedSize = 13;
-            else selectedSize = 9;
+      try {
+        const res = await fetch(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username, password })
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) {
+          showMsg(data.message || "Không thể đăng nhập lúc này.");
+          return;
         }
 
-        let GRID_SIZE = BOARD_CONFIGS[selectedSize].gridSize;
-        let INITIAL_TIME = storedTime || BOARD_CONFIGS[selectedSize].timeSec;
-        let KOMI = BOARD_CONFIGS[selectedSize].komi;
-        let MARGIN = BOARD_CONFIGS[selectedSize].margin;
-        let BOARD_PX = canvas.width - MARGIN * 2;
-        let STEP = BOARD_PX / (GRID_SIZE - 1);
-        let STONE_RADIUS = STEP * 0.45;
-        let COLS_LABEL = BOARD_CONFIGS[selectedSize].cols;
-        let HOSHI_POINTS = BOARD_CONFIGS[selectedSize].hoshi;
+        // Lưu thông tin đăng nhập vào trình duyệt để không bị văng
+        localStorage.setItem('covay_user', JSON.stringify(data.user));
+        localStorage.setItem('covay_creds', JSON.stringify({ username, password }));
+        enterLobby(data.user);
+      } catch (err) {
+        showMsg("Lỗi kết nối máy chủ! Hãy kiểm tra mạng hoặc tải lại trang.");
+      }
+    }
 
-        function applyBoardDimensions(size, customTimeSec) {
-            const cfg = BOARD_CONFIGS[size] || BOARD_CONFIGS[9];
-            GRID_SIZE = cfg.gridSize;
-            INITIAL_TIME = customTimeSec || cfg.timeSec;
-            KOMI = cfg.komi;
-            MARGIN = cfg.margin;
-            BOARD_PX = canvas.width - MARGIN * 2;
-            STEP = BOARD_PX / (GRID_SIZE - 1);
-            STONE_RADIUS = STEP * 0.45;
-            COLS_LABEL = cfg.cols;
-            HOSHI_POINTS = cfg.hoshi;
-            document.title = `Cờ Vây ${GRID_SIZE}x${GRID_SIZE} - Thi Đấu Chuẩn`;
+    function enterLobby(user) {
+      currentUser = user;
+      document.getElementById('authCard').style.display = 'none';
+      document.getElementById('lobbyWrap').style.display = 'flex';
+      updateProfileUI(user);
+      socket.emit('auth_user', { username: user.username });
+      loadLeaderboard();
+    }
+
+    function updateProfileUI(user) {
+      document.getElementById('myUsername').textContent = user.username;
+      const rank = user.rank || { name: 'Sơ Nhập', icon: '1.png' };
+      document.getElementById('myStats').textContent =
+        `Rank: ${rank.name} | Điểm: ${user.points || 0} | Thắng: ${user.wins || 0} - Thua: ${user.losses || 0}`;
+      const img = document.getElementById('myRankImg');
+      img.src = `/rank/${rank.icon}`;
+      img.onerror = function() { this.onerror = null; this.src = `/${rank.icon}`; };
+    }
+
+    async function loadLeaderboard() {
+      try {
+        const res = await fetch('/api/leaderboard');
+        const data = await res.json();
+        if (!data.ok) return;
+        const tbody = document.getElementById('leaderboardBody');
+        if (!data.leaderboard.length) {
+          tbody.innerHTML = '<tr><td colspan="5" style="color:#9ca3af;">Chưa có dữ liệu kỳ thủ</td></tr>';
+          return;
         }
+        tbody.innerHTML = data.leaderboard.map((u, idx) => `
+          <tr>
+            <td><b>${idx + 1}</b></td>
+            <td>${escapeHtml(u.username)}</td>
+            <td>
+              <div style="display:flex;align-items:center;gap:6px;">
+                <img src="/rank/${u.rank.icon}" onerror="this.onerror=null;this.src='/${u.rank.icon}';" style="width:22px;height:22px;object-fit:contain;" />
+                <span>${u.rank.name}</span>
+              </div>
+            </td>
+            <td><b style="color:#f59e0b;">${u.points}</b></td>
+            <td><span style="color:#4ade80;">${u.wins}</span> / <span style="color:#f87171;">${u.losses}</span></td>
+          </tr>
+        `).join('');
+      } catch (e) {}
+    }
 
-        applyBoardDimensions(selectedSize, INITIAL_TIME);
+    function logout() {
+      localStorage.removeItem('covay_user');
+      localStorage.removeItem('covay_creds');
+      location.reload();
+    }
 
-        function getRankLevel(score) {
-            const s = Number(score) || 0;
-            if (s >= 60) return 7;
-            if (s >= 45) return 6;
-            if (s >= 30) return 5;
-            if (s >= 20) return 4;
-            if (s >= 10) return 3;
-            if (s >= 4)  return 2;
-            return 1;
-        }
+    function startOffline() {
+      const size = document.getElementById('boardSizeSelect') ? document.getElementById('boardSizeSelect').value : '19';
+      const time = document.getElementById('timeSelect') ? document.getElementById('timeSelect').value : '15';
+      sessionStorage.setItem('covay_mode', 'offline');
+      sessionStorage.setItem('covay_size', size);
+      sessionStorage.setItem('covay_time', time);
+      window.location.href = `index1.html?mode=offline&size=${size}&time=${time}`;
+    }
 
-        const savedScore = Number(sessionStorage.getItem('go_score') || 0);
-        const rankLvl = getRankLevel(savedScore);
-        const rankImgEl = document.getElementById('myRankImg');
-        rankImgEl.src = `/rank/${rankLvl}.png`;
-        rankImgEl.onerror = function() {
-            if (!this.dataset.triedRoot) {
-                this.dataset.triedRoot = '1';
-                this.src = `/${rankLvl}.png`;
-            }
-        };
+    // Sao lưu & Khôi phục JSON thủ công (bảo vệ tuyệt đối nếu Render reset ổ đĩa miễn phí)
+    async function exportBackup() {
+      const res = await fetch('/api/export-db');
+      const json = await res.json();
+      const blob = new Blob([JSON.stringify(json.data, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `covay_backup_${new Date().toISOString().slice(0,10)}.json`;
+      a.click();
+    }
 
-        if (isOnline) {
-            document.getElementById('offlineModeSelect').classList.add('hidden');
-            document.getElementById('playerText').innerText = `${username} (${myColor === 1 ? 'Đen' : 'Trắng'}) vs ${opponent} [${GRID_SIZE}x${GRID_SIZE}]`;
+    function importBackup() {
+      const input = document.createElement('input');
+      input.type = 'file';
+      input.accept = '.json';
+      input.onchange = async (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        const text = await file.text();
+        const res = await fetch('/api/import-db', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: text
+        });
+        const data = await res.json();
+        if (data.ok) {
+          alert(`Đã khôi phục thành công ${data.count} tài khoản và điểm Rank!`);
+          loadLeaderboard();
         } else {
-            document.getElementById('offlineModeSelect').value = String(GRID_SIZE);
-            document.getElementById('playerText').innerText = `Chơi thử [${GRID_SIZE}x${GRID_SIZE}]`;
+          alert(data.message || "Lỗi khôi phục dữ liệu!");
         }
+      };
+      input.click();
+    }
 
-        const USER_PREFIX = `go_cfg_${username}_`;
-        document.getElementById('settingOwnerLabel').innerText = `⚙️ Cài đặt riêng: ${username}`;
+    // Sự kiện Socket.IO
+    socket.on('online_users', (list) => {
+      const container = document.getElementById('onlineList');
+      const others = list.filter(u => !currentUser || u.username.toLowerCase() !== currentUser.username.toLowerCase());
+      if (!others.length) {
+        container.innerHTML = '<div style="color:#9ca3af;font-size:14px;">Hiện chưa có kỳ thủ khác đang online.</div>';
+        return;
+      }
+      container.innerHTML = others.map(u => `
+        <div class="player-row">
+          <div style="display:flex;align-items:center;gap:8px;">
+            <img src="/rank/${u.rank.icon}" onerror="this.onerror=null;this.src='/${u.rank.icon}';" style="width:28px;height:28px;" />
+            <div>
+              <div style="font-weight:700;">${escapeHtml(u.username)}</div>
+              <div style="font-size:12px;color:#9ca3af;">${u.rank.name} (${u.points}đ) • ${u.status}</div>
+            </div>
+          </div>
+          ${u.status === 'Đang rảnh'
+            ? `<button class="btn btn-green btn-sm" onclick="challenge('${u.socketId}')">Thách Đấu</button>`
+            : `<span style="font-size:12px;color:#f59e0b;">Đang đấu</span>`
+          }
+        </div>
+      `).join('');
+    });
 
-        function toggleSettingPanel() {
-            const modal = document.getElementById('settingModal');
-            const frame = document.getElementById('settingFrame');
-            const isHidden = modal.classList.contains('hidden');
-            if (isHidden) {
-                const targetUrl = `/index2.html?user=${encodeURIComponent(username)}`;
-                if (!frame.src.includes(targetUrl)) {
-                    frame.src = targetUrl;
-                }
-                modal.classList.remove('hidden');
-            } else {
-                modal.classList.add('hidden');
-            }
-        }
+    function challenge(targetSocketId) {
+      const size = document.getElementById('boardSizeSelect').value;
+      const timeMinutes = document.getElementById('timeSelect').value;
+      socket.emit('send_challenge', { targetSocketId, size, timeMinutes });
+      alert("Đã gửi lời mời thách đấu! Đang chờ đối thủ đồng ý...");
+    }
 
-        let sfxVolume = 1.0;
-        let bgmVolume = 0.6;
-        const bgmPlayer = document.getElementById('bgmPlayer');
-
-        function applyPersonalSettings() {
-            const savedSfx = localStorage.getItem(USER_PREFIX + 'sfxVol');
-            if (savedSfx !== null) sfxVolume = Number(savedSfx);
-
-            const savedBgmVol = localStorage.getItem(USER_PREFIX + 'bgmVol');
-            if (savedBgmVol !== null) {
-                bgmVolume = Number(savedBgmVol);
-                bgmPlayer.volume = bgmVolume;
-            }
-
-            const savedBgmData = localStorage.getItem(USER_PREFIX + 'bgmData');
-            if (savedBgmData) {
-                if (bgmPlayer.src !== savedBgmData) bgmPlayer.src = savedBgmData;
-                bgmPlayer.play().catch(() => {});
-            } else {
-                bgmPlayer.pause();
-                bgmPlayer.removeAttribute('src');
-            }
-
-            const savedBgImg = localStorage.getItem(USER_PREFIX + 'bgImg');
-            document.body.style.backgroundImage = savedBgImg ? `url('${savedBgImg}')` : 'none';
-        }
-
-        window.addEventListener('message', (event) => {
-            if (event.data && event.data.type === 'GO_SETTINGS_UPDATED') {
-                if (!event.data.user || event.data.user === username) {
-                    applyPersonalSettings();
-                }
-            }
+    socket.on('receive_challenge', (data) => {
+      const banner = document.getElementById('challengeBanner');
+      document.getElementById('challengeText').textContent =
+        `Kỳ thủ ${data.fromUsername} mời bạn đấu bàn ${data.size}x${data.size} (${data.timeMinutes} phút)!`;
+      banner.style.display = 'block';
+      document.getElementById('btnAcceptChallenge').onclick = () => {
+        socket.emit('accept_challenge', {
+          fromSocketId: data.fromSocketId,
+          size: data.size,
+          timeMinutes: data.timeMinutes
         });
-
-        applyPersonalSettings();
-
-        const moveAudio = new Audio('/sound.mp3');
-        moveAudio.preload = 'auto';
-        let audioUnlocked = false;
-        let audioCtx = null;
-
-        function unlockAudio() {
-            if (!audioUnlocked) {
-                moveAudio.play().then(() => {
-                    moveAudio.pause();
-                    moveAudio.currentTime = 0;
-                    audioUnlocked = true;
-                }).catch(() => {});
-                if (!audioCtx) {
-                    const AudioContext = window.AudioContext || window.webkitAudioContext;
-                    if (AudioContext) audioCtx = new AudioContext();
-                }
-                if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
-            }
-            if (bgmPlayer.src && bgmPlayer.paused) {
-                bgmPlayer.play().catch(() => {});
-            }
-        }
-        document.addEventListener('pointerdown', unlockAudio);
-
-        function playStoneSound() {
-            if (sfxVolume <= 0) return;
-            try {
-                moveAudio.volume = sfxVolume;
-                moveAudio.currentTime = 0;
-                const p = moveAudio.play();
-                if (p !== undefined) p.catch(() => playSynthClick());
-            } catch (e) {
-                playSynthClick();
-            }
-        }
-
-        function playSynthClick() {
-            try {
-                const AudioContext = window.AudioContext || window.webkitAudioContext;
-                if (!AudioContext) return;
-                if (!audioCtx) audioCtx = new AudioContext();
-                if (audioCtx.state === 'suspended') audioCtx.resume();
-
-                const osc = audioCtx.createOscillator();
-                const gain = audioCtx.createGain();
-                osc.type = 'triangle';
-                osc.frequency.setValueAtTime(850, audioCtx.currentTime);
-                osc.frequency.exponentialRampToValueAtTime(160, audioCtx.currentTime + 0.045);
-
-                gain.gain.setValueAtTime(0.45 * sfxVolume, audioCtx.currentTime);
-                gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.045);
-
-                osc.connect(gain);
-                gain.connect(audioCtx.destination);
-                osc.start();
-                osc.stop(audioCtx.currentTime + 0.05);
-            } catch (err) {}
-        }
-
-        let board = Array.from({ length: GRID_SIZE }, () => Array(GRID_SIZE).fill(0));
-        let prevBoard = null;
-        let currentTurn = 1;
-        let captures = { 1: 0, 2: 0 };
-        let lastMove = null;
-        let passCount = 0;
-        let isGameOver = false;
-
-        let timeLeft = { 1: INITIAL_TIME, 2: INITIAL_TIME };
-        let lastTickTime = Date.now();
-        const LOCAL_STATE_KEY = 'go_local_match_state_v4';
-
-        function changeOfflineMode(newSizeStr) {
-            if (isOnline) return;
-            const newSize = Number(newSizeStr);
-            if (!BOARD_CONFIGS[newSize]) return;
-
-            applyBoardDimensions(newSize);
-            sessionStorage.setItem('go_gridSize', String(newSize));
-            sessionStorage.setItem('go_initialTime', String(INITIAL_TIME));
-
-            board = Array.from({ length: GRID_SIZE }, () => Array(GRID_SIZE).fill(0));
-            prevBoard = null;
-            currentTurn = 1;
-            captures = { 1: 0, 2: 0 };
-            lastMove = null;
-            passCount = 0;
-            isGameOver = false;
-            timeLeft = { 1: INITIAL_TIME, 2: INITIAL_TIME };
-            lastTickTime = Date.now();
-            document.getElementById('playerText').innerText = `Chơi thử [${GRID_SIZE}x${GRID_SIZE}]`;
-            localStorage.removeItem(LOCAL_STATE_KEY);
-            updateUI();
-            drawBoard();
-        }
-
-        function saveOfflineState() {
-            if (isOnline || isGameOver) return;
-            localStorage.setItem(LOCAL_STATE_KEY, JSON.stringify({
-                gridSize: GRID_SIZE,
-                board, prevBoard, currentTurn, captures, lastMove, passCount,
-                timeLeft, savedAt: Date.now()
-            }));
-        }
-
-        function loadOfflineState() {
-            if (isOnline) return;
-            try {
-                const raw = localStorage.getItem(LOCAL_STATE_KEY);
-                if (!raw) return;
-                const st = JSON.parse(raw);
-                // Nếu URL có truyền ?size=... khác với state cũ thì ưu tiên size mới trên URL
-                if (paramSize && st.gridSize !== paramSize) {
-                    localStorage.removeItem(LOCAL_STATE_KEY);
-                    return;
-                }
-                if (st && st.board && BOARD_CONFIGS[st.gridSize] && st.board.length === st.gridSize) {
-                    applyBoardDimensions(st.gridSize);
-                    document.getElementById('offlineModeSelect').value = String(st.gridSize);
-                    document.getElementById('playerText').innerText = `Chơi thử [${GRID_SIZE}x${GRID_SIZE}]`;
-                    board = st.board;
-                    prevBoard = st.prevBoard;
-                    currentTurn = st.currentTurn || 1;
-                    captures = st.captures || { 1: 0, 2: 0 };
-                    lastMove = st.lastMove || null;
-                    passCount = st.passCount || 0;
-                    timeLeft = st.timeLeft || { 1: INITIAL_TIME, 2: INITIAL_TIME };
-                    const elapsed = (Date.now() - (st.savedAt || Date.now())) / 1000;
-                    timeLeft[currentTurn] = Math.max(0, timeLeft[currentTurn] - elapsed);
-                }
-            } catch (e) {}
-        }
-
-        if (!isOnline) loadOfflineState();
-
-        function formatTime(sec) {
-            const s = Math.max(0, Math.ceil(sec));
-            const h = Math.floor(s / 3600);
-            const m = Math.floor((s % 3600) / 60);
-            const r = s % 60;
-            if (h > 0) {
-                return `${h}:${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
-            }
-            return `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
-        }
-
-        function updateClocksUI() {
-            const elB = document.getElementById('clockBlack');
-            const elW = document.getElementById('clockWhite');
-
-            const t1 = Math.ceil(timeLeft[1]);
-            const t2 = Math.ceil(timeLeft[2]);
-
-            elB.innerText = (currentTurn === 1 && t1 <= 30 && t1 > 0)
-                ? `⚫ Đen: Đếm ngược ${t1}s`
-                : `⚫ Đen: ${formatTime(t1)}`;
-
-            elW.innerText = (currentTurn === 2 && t2 <= 30 && t2 > 0)
-                ? `⚪ Trắng: Đếm ngược ${t2}s`
-                : `⚪ Trắng: ${formatTime(t2)}`;
-
-            elB.className = 'clock-box' + (currentTurn === 1 ? (t1 <= 30 ? ' clock-danger' : ' clock-active') : '');
-            elW.className = 'clock-box' + (currentTurn === 2 ? (t2 <= 30 ? ' clock-danger' : ' clock-active') : '');
-        }
-
-        const timerInterval = setInterval(() => {
-            if (isGameOver) return;
-            const now = Date.now();
-            const dt = (now - lastTickTime) / 1000;
-            lastTickTime = now;
-
-            timeLeft[currentTurn] = Math.max(0, timeLeft[currentTurn] - dt);
-            updateClocksUI();
-
-            if (!isOnline) saveOfflineState();
-
-            if (timeLeft[currentTurn] <= 0) {
-                isGameOver = true;
-                clearInterval(timerInterval);
-                localStorage.removeItem(LOCAL_STATE_KEY);
-
-                if (isOnline) {
-                    socket.emit('claimTimeout', { roomId, loserColor: currentTurn });
-                    const isWin = myColor !== currentTurn;
-                    showEndScreen(
-                        isWin ? 'CHIẾN THẮNG! (+1 ĐIỂM)' : 'THẤT BẠI!',
-                        `${currentTurn === 1 ? 'Quân Đen' : 'Quân Trắng'} đã hết thời gian thi đấu!`,
-                        isWin
-                    );
-                    setTimeout(exitMatch, 3500);
-                } else {
-                    const winnerText = currentTurn === 1 ? 'QUÂN TRẮNG THẮNG!' : 'QUÂN ĐEN THẮNG!';
-                    showEndScreen(
-                        winnerText,
-                        `${currentTurn === 1 ? 'Quân Đen' : 'Quân Trắng'} đã hết thời gian thi đấu!`,
-                        true
-                    );
-                }
-            }
-        }, 250);
-
-        const woodImg = new Image();
-        let woodLoaded = false;
-        woodImg.onload = () => { woodLoaded = true; drawBoard(); };
-        woodImg.src = '/wood.png';
-
-        let hoverPoint = null;
-
-        function getCoord(col, row) {
-            return { x: MARGIN + col * STEP, y: MARGIN + row * STEP };
-        }
-
-        function drawStone(x, y, color, isGhost = false) {
-            ctx.save();
-            ctx.beginPath();
-            ctx.arc(x, y, STONE_RADIUS, 0, Math.PI * 2);
-
-            if (isGhost) {
-                ctx.fillStyle = color === 1 ? 'rgba(20, 20, 20, 0.42)' : 'rgba(250, 250, 250, 0.58)';
-                ctx.fill();
-                ctx.lineWidth = 2;
-                ctx.strokeStyle = 'rgba(255, 255, 255, 0.65)';
-                ctx.stroke();
-            } else {
-                ctx.shadowColor = 'rgba(0, 0, 0, 0.55)';
-                ctx.shadowBlur = STONE_RADIUS * 0.25;
-                ctx.shadowOffsetX = STONE_RADIUS * 0.1;
-                ctx.shadowOffsetY = STONE_RADIUS * 0.14;
-
-                const grad = ctx.createRadialGradient(
-                    x - STONE_RADIUS * 0.3, y - STONE_RADIUS * 0.3, STONE_RADIUS * 0.1,
-                    x, y, STONE_RADIUS
-                );
-                if (color === 1) {
-                    grad.addColorStop(0, '#555555');
-                    grad.addColorStop(0.3, '#1c1c1c');
-                    grad.addColorStop(1, '#050505');
-                } else {
-                    grad.addColorStop(0, '#ffffff');
-                    grad.addColorStop(0.75, '#ebebeb');
-                    grad.addColorStop(1, '#bdbdbd');
-                }
-                ctx.fillStyle = grad;
-                ctx.fill();
-            }
-            ctx.restore();
-        }
-
-        function drawBoard() {
-            ctx.clearRect(0, 0, canvas.width, canvas.height);
-
-            if (woodLoaded) {
-                ctx.drawImage(woodImg, 0, 0, canvas.width, canvas.height);
-            } else {
-                ctx.fillStyle = '#d49a5a';
-                ctx.fillRect(0, 0, canvas.width, canvas.height);
-            }
-
-            ctx.save();
-            ctx.strokeStyle = '#1a120b';
-            ctx.lineWidth = 2.5;
-            ctx.strokeRect(MARGIN, MARGIN, BOARD_PX, BOARD_PX);
-
-            ctx.lineWidth = GRID_SIZE === 19 ? 1.3 : 1.6;
-            for (let i = 1; i < GRID_SIZE - 1; i++) {
-                const pos = MARGIN + i * STEP;
-                ctx.beginPath();
-                ctx.moveTo(pos, MARGIN);
-                ctx.lineTo(pos, MARGIN + BOARD_PX);
-                ctx.stroke();
-
-                ctx.beginPath();
-                ctx.moveTo(MARGIN, pos);
-                ctx.lineTo(MARGIN + BOARD_PX, pos);
-                ctx.stroke();
-            }
-
-            ctx.fillStyle = '#1a120b';
-            const hoshiRadius = GRID_SIZE === 19 ? 4.2 : 5.5;
-            for (const [hc, hr] of HOSHI_POINTS) {
-                const pt = getCoord(hc, hr);
-                ctx.beginPath();
-                ctx.arc(pt.x, pt.y, hoshiRadius, 0, Math.PI * 2);
-                ctx.fill();
-            }
-
-            const fontSize = GRID_SIZE === 19 ? 16 : 20;
-            const labelOffset = GRID_SIZE === 19 ? 34 : 45;
-            ctx.font = `bold ${fontSize}px Arial`;
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'middle';
-            for (let i = 0; i < GRID_SIZE; i++) {
-                const pos = MARGIN + i * STEP;
-                ctx.fillText(COLS_LABEL[i], pos, MARGIN - labelOffset);
-                ctx.fillText(COLS_LABEL[i], pos, MARGIN + BOARD_PX + labelOffset);
-                const rowNum = String(GRID_SIZE - i);
-                ctx.fillText(rowNum, MARGIN - labelOffset, pos);
-                ctx.fillText(rowNum, MARGIN + BOARD_PX + labelOffset, pos);
-            }
-            ctx.restore();
-
-            if (!isGameOver && hoverPoint && board[hoverPoint.col] && board[hoverPoint.col][hoverPoint.row] === 0) {
-                const pt = getCoord(hoverPoint.col, hoverPoint.row);
-                drawStone(pt.x, pt.y, currentTurn, true);
-            }
-
-            for (let c = 0; c < GRID_SIZE; c++) {
-                for (let r = 0; r < GRID_SIZE; r++) {
-                    const stone = board[c] ? board[c][r] : 0;
-                    if (stone !== 0) {
-                        const pt = getCoord(c, r);
-                        drawStone(pt.x, pt.y, stone, false);
-
-                        if (lastMove && lastMove.col === c && lastMove.row === r) {
-                            ctx.beginPath();
-                            ctx.arc(pt.x, pt.y, STONE_RADIUS * 0.25, 0, Math.PI * 2);
-                            ctx.fillStyle = '#e74c3c';
-                            ctx.fill();
-                        }
-                    }
-                }
-            }
-        }
-
-        function getNearestIntersection(clientX, clientY) {
-            const rect = canvas.getBoundingClientRect();
-            const scaleX = canvas.width / rect.width;
-            const scaleY = canvas.height / rect.height;
-            const x = (clientX - rect.left) * scaleX;
-            const y = (clientY - rect.top) * scaleY;
-
-            const col = Math.round((x - MARGIN) / STEP);
-            const row = Math.round((y - MARGIN) / STEP);
-
-            if (col >= 0 && col < GRID_SIZE && row >= 0 && row < GRID_SIZE) {
-                const pt = getCoord(col, row);
-                if (Math.hypot(x - pt.x, y - pt.y) <= STEP * 0.72) {
-                    return { col, row };
-                }
-            }
-            return null;
-        }
-
-        canvas.addEventListener('mousemove', (e) => {
-            if (isGameOver || (isOnline && currentTurn !== myColor)) {
-                hoverPoint = null;
-                return;
-            }
-            const nearest = getNearestIntersection(e.clientX, e.clientY);
-            if (JSON.stringify(nearest) !== JSON.stringify(hoverPoint)) {
-                hoverPoint = nearest;
-                drawBoard();
-            }
-        });
-
-        canvas.addEventListener('mouseleave', () => {
-            hoverPoint = null;
-            drawBoard();
-        });
-
-        canvas.addEventListener('click', (e) => {
-            if (isGameOver) return;
-            unlockAudio();
-            if (isOnline && currentTurn !== myColor) return;
-            const nearest = getNearestIntersection(e.clientX, e.clientY);
-            if (!nearest) return;
-
-            if (isOnline) {
-                socket.emit('playMove', { roomId, col: nearest.col, row: nearest.row, username });
-            } else {
-                const res = executeMove(nearest.col, nearest.row, currentTurn);
-                if (!res.ok) return alert(res.msg);
-                playStoneSound();
-                hoverPoint = null;
-                lastTickTime = Date.now();
-                updateUI();
-                drawBoard();
-                saveOfflineState();
-                checkNoLegalMovesOffline();
-            }
-        });
-
-        const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
-        const cloneBoard = (b) => b.map(r => [...r]);
-        const isSameBoard = (b1, b2) => b1 && b2 && JSON.stringify(b1) === JSON.stringify(b2);
-
-        function getGroupAndLiberties(targetBoard, startCol, startRow) {
-            const color = targetBoard[startCol][startRow];
-            const visited = Array.from({ length: GRID_SIZE }, () => Array(GRID_SIZE).fill(false));
-            const group = [];
-            const liberties = new Set();
-            const queue = [[startCol, startRow]];
-            visited[startCol][startRow] = true;
-
-            while (queue.length > 0) {
-                const [c, r] = queue.shift();
-                group.push([c, r]);
-                for (const [dc, dr] of DIRS) {
-                    const nc = c + dc, nr = r + dr;
-                    if (nc >= 0 && nc < GRID_SIZE && nr >= 0 && nr < GRID_SIZE) {
-                        if (targetBoard[nc][nr] === 0) liberties.add(`${nc},${nr}`);
-                        else if (targetBoard[nc][nr] === color && !visited[nc][nr]) {
-                            visited[nc][nr] = true;
-                            queue.push([nc, nr]);
-                        }
-                    }
-                }
-            }
-            return { group, liberties: liberties.size };
-        }
-
-        function simulateMove(targetBoard, targetPrevBoard, col, row, color) {
-            if (targetBoard[col][row] !== 0) return { ok: false, msg: 'Giao điểm này đã có quân!' };
-            const nextBoard = cloneBoard(targetBoard);
-            nextBoard[col][row] = color;
-            const enemy = color === 1 ? 2 : 1;
-            let capturedCount = 0;
-
-            for (const [dc, dr] of DIRS) {
-                const nc = col + dc, nr = row + dr;
-                if (nc >= 0 && nc < GRID_SIZE && nr >= 0 && nr < GRID_SIZE && nextBoard[nc][nr] === enemy) {
-                    const { group, liberties } = getGroupAndLiberties(nextBoard, nc, nr);
-                    if (liberties === 0) {
-                        capturedCount += group.length;
-                        for (const [gc, gr] of group) nextBoard[gc][gr] = 0;
-                    }
-                }
-            }
-
-            const selfGroup = getGroupAndLiberties(nextBoard, col, row);
-            if (capturedCount === 0 && selfGroup.liberties === 0) {
-                return { ok: false, msg: 'Phạm luật: Nước đi tự sát!' };
-            }
-            if (isSameBoard(nextBoard, targetPrevBoard)) {
-                return { ok: false, msg: 'Phạm luật Cướp cờ (Ko)!' };
-            }
-            return { ok: true, nextBoard, capturedCount };
-        }
-
-        function hasAnyLegalMove(targetBoard, targetPrevBoard, color) {
-            for (let c = 0; c < GRID_SIZE; c++) {
-                for (let r = 0; r < GRID_SIZE; r++) {
-                    if (targetBoard[c][r] === 0) {
-                        if (simulateMove(targetBoard, targetPrevBoard, c, r, color).ok) {
-                            return true;
-                        }
-                    }
-                }
-            }
-            return false;
-        }
-
-        function executeMove(col, row, color) {
-            const sim = simulateMove(board, prevBoard, col, row, color);
-            if (!sim.ok) return sim;
-
-            prevBoard = cloneBoard(board);
-            board = sim.nextBoard;
-            captures[color] += sim.capturedCount;
-            lastMove = { col, row };
-            currentTurn = color === 1 ? 2 : 1;
-            passCount = 0;
-            return { ok: true };
-        }
-
-        function checkNoLegalMovesOffline() {
-            if (!hasAnyLegalMove(board, prevBoard, currentTurn)) {
-                isGameOver = true;
-                clearInterval(timerInterval);
-                localStorage.removeItem(LOCAL_STATE_KEY);
-                const loserName = currentTurn === 1 ? 'Quân Đen' : 'Quân Trắng';
-                const winnerText = currentTurn === 1 ? 'QUÂN TRẮNG THẮNG!' : 'QUÂN ĐEN THẮNG!';
-                setTimeout(() => {
-                    showEndScreen(winnerText, `${loserName} hết nước đi hợp lệ (toàn bộ ô trống đều là điểm tự sát)!`, true);
-                }, 300);
-            }
-        }
-
-        function calculateTerritoryScore() {
-            const visited = Array.from({ length: GRID_SIZE }, () => Array(GRID_SIZE).fill(false));
-            let blackTerritory = 0, whiteTerritory = 0;
-
-            for (let c = 0; c < GRID_SIZE; c++) {
-                for (let r = 0; r < GRID_SIZE; r++) {
-                    if (board[c][r] === 0 && !visited[c][r]) {
-                        const region = [];
-                        const borders = new Set();
-                        const queue = [[c, r]];
-                        visited[c][r] = true;
-
-                        while (queue.length > 0) {
-                            const [cc, cr] = queue.shift();
-                            region.push([cc, cr]);
-                            for (const [dc, dr] of DIRS) {
-                                const nc = cc + dc, nr = cr + dr;
-                                if (nc >= 0 && nc < GRID_SIZE && nr >= 0 && nr < GRID_SIZE) {
-                                    if (board[nc][nr] === 0 && !visited[nc][nr]) {
-                                        visited[nc][nr] = true;
-                                        queue.push([nc, nr]);
-                                    } else if (board[nc][nr] !== 0) {
-                                        borders.add(board[nc][nr]);
-                                    }
-                                }
-                            }
-                        }
-                        if (borders.size === 1) {
-                            if (borders.has(1)) blackTerritory += region.length;
-                            if (borders.has(2)) whiteTerritory += region.length;
-                        }
-                    }
-                }
-            }
-            return {
-                blackTotal: blackTerritory + captures[1],
-                whiteTotal: whiteTerritory + captures[2] + KOMI
-            };
-        }
-
-        function updateUI() {
-            document.getElementById('blackCap').innerText = captures[1];
-            document.getElementById('whiteCap').innerText = captures[2];
-            updateClocksUI();
-        }
-
-        function handlePass() {
-            if (isGameOver) return;
-            unlockAudio();
-            if (isOnline) {
-                if (currentTurn === myColor) socket.emit('passTurn', { roomId, username });
-            } else {
-                passCount++;
-                if (passCount >= 2) {
-                    isGameOver = true;
-                    clearInterval(timerInterval);
-                    localStorage.removeItem(LOCAL_STATE_KEY);
-                    const res = calculateTerritoryScore();
-                    const winText = res.blackTotal > res.whiteTotal ? 'QUÂN ĐEN THẮNG!' : 'QUÂN TRẮNG THẮNG!';
-                    showEndScreen(winText, `Đất + Tù binh — Đen: ${res.blackTotal} | Trắng: ${res.whiteTotal} (gồm ${KOMI} Komi)`, true);
-                } else {
-                    alert(`${currentTurn === 1 ? 'Đen' : 'Trắng'} đã bỏ lượt!`);
-                    currentTurn = currentTurn === 1 ? 2 : 1;
-                    lastTickTime = Date.now();
-                    updateUI();
-                    drawBoard();
-                    saveOfflineState();
-                    checkNoLegalMovesOffline();
-                }
-            }
-        }
-
-        function handleResign() {
-            if (isGameOver) return;
-            if (!confirm('Bạn chắc chắn muốn đầu hàng ván này?')) return;
-            if (isOnline) {
-                socket.emit('resignGame', { roomId, username });
-            } else {
-                isGameOver = true;
-                clearInterval(timerInterval);
-                localStorage.removeItem(LOCAL_STATE_KEY);
-                showEndScreen(currentTurn === 1 ? 'QUÂN TRẮNG THẮNG!' : 'QUÂN ĐEN THẮNG!', 'Đã đầu hàng', false);
-            }
-        }
-
-        function showEndScreen(titleText, reasonText, isWin) {
-            isGameOver = true;
-            clearInterval(timerInterval);
-            localStorage.removeItem(LOCAL_STATE_KEY);
-            const titleEl = document.getElementById('endTitle');
-            titleEl.innerText = titleText;
-            titleEl.style.color = isWin ? '#2ecc71' : '#e74c3c';
-            document.getElementById('endReason').innerText = reasonText;
-            document.getElementById('endOverlay').classList.remove('hidden');
-        }
-
-        function exitMatch() {
-            localStorage.removeItem(LOCAL_STATE_KEY);
-            sessionStorage.removeItem('go_roomId');
-            window.location.href = '/index1.html';
-        }
-
-        if (isOnline) {
-            socket.emit('joinGameRoom', { roomId, username });
-            socket.emit('getPlayerProfile', username);
-
-            socket.on('playerProfile', ({ score }) => {
-                const lvl = getRankLevel(score);
-                sessionStorage.setItem('go_score', score);
-                rankImgEl.src = `/rank/${lvl}.png`;
-            });
-
-            socket.on('syncBoard', (game) => {
-                // Tự động nhận diện kích thước bàn cờ từ server (game.gridSize hoặc độ dài mảng game.board)
-                const serverSize = Number(game.gridSize) || (Array.isArray(game.board) ? game.board.length : 9);
-                if (BOARD_CONFIGS[serverSize] && serverSize !== GRID_SIZE) {
-                    applyBoardDimensions(serverSize);
-                    document.getElementById('playerText').innerText = `${username} (${myColor === 1 ? 'Đen' : 'Trắng'}) vs ${opponent} [${GRID_SIZE}x${GRID_SIZE}]`;
-                }
-                const isNewMove = game.lastMove && (!lastMove || game.lastMove.col !== lastMove.col || game.lastMove.row !== lastMove.row);
-                board = game.board;
-                currentTurn = game.turn;
-                if (game.captures) captures = game.captures;
-                if (game.lastMove) lastMove = game.lastMove;
-                if (game.timeLeft) {
-                    timeLeft = { 1: Number(game.timeLeft[1]), 2: Number(game.timeLeft[2]) };
-                    lastTickTime = Date.now();
-                }
-                if (isNewMove) playStoneSound();
-                updateUI();
-                drawBoard();
-            });
-
-            socket.on('gameNotFound', () => {
-                alert('Phòng đấu đã kết thúc hoặc không tồn tại!');
-                exitMatch();
-            });
-
-            socket.on('invalidMove', (msg) => alert(msg));
-
-            socket.on('matchOver', ({ winner, reason, winnerNewScore }) => {
-                const isWin = winner === username;
-                showEndScreen(isWin ? 'CHIẾN THẮNG! (+1 ĐIỂM)' : 'THẤT BẠI!', reason, isWin);
-                if (isWin) {
-                    sessionStorage.setItem('go_score', winnerNewScore);
-                    const lvl = getRankLevel(winnerNewScore);
-                    rankImgEl.src = `/rank/${lvl}.png`;
-                }
-                setTimeout(exitMatch, 3500);
-            });
-        }
-
-        updateUI();
-        drawBoard();
-    </script>
+      };
+    });
+
+    socket.on('match_start', (data) => {
+      sessionStorage.setItem('covay_match', JSON.stringify(data));
+      window.location.href = `index1.html?mode=online&room=${data.roomId}&color=${data.color}&size=${data.size}&time=${data.timeMinutes}&opponent=${encodeURIComponent(data.opponent)}`;
+    });
+
+    socket.on('stats_updated', (data) => {
+      loadLeaderboard();
+      if (!currentUser) return;
+      if (data.winner && data.winner.username.toLowerCase() === currentUser.username.toLowerCase()) {
+        currentUser = data.winner;
+        localStorage.setItem('covay_user', JSON.stringify(currentUser));
+        updateProfileUI(currentUser);
+      } else if (data.loser && data.loser.username.toLowerCase() === currentUser.username.toLowerCase()) {
+        currentUser = data.loser;
+        localStorage.setItem('covay_user', JSON.stringify(currentUser));
+        updateProfileUI(currentUser);
+      }
+    });
+
+    function sendChat() {
+      const input = document.getElementById('chatInput');
+      const text = input.value.trim();
+      if (!text || !currentUser) return;
+      socket.emit('world_chat', { username: currentUser.username, text });
+      input.value = '';
+    }
+
+    socket.on('world_chat', (msg) => {
+      const box = document.getElementById('chatBox');
+      const div = document.createElement('div');
+      div.className = 'chat-line';
+      div.innerHTML = `<b>${escapeHtml(msg.username)}:</b> ${escapeHtml(msg.text)}`;
+      box.appendChild(div);
+      box.scrollTop = box.scrollHeight;
+    });
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+    }
+
+    // Tự động đăng nhập lại nếu đã lưu phiên
+    window.addEventListener('DOMContentLoaded', async () => {
+      const savedCreds = localStorage.getItem('covay_creds');
+      if (savedCreds) {
+        try {
+          const { username, password } = JSON.parse(savedCreds);
+          document.getElementById('usernameInput').value = username;
+          document.getElementById('passwordInput').value = password;
+          const res = await fetch('/api/login', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ username, password })
+          });
+          const data = await res.json();
+          if (res.ok && data.ok) {
+            enterLobby(data.user);
+          }
+        } catch (e) {}
+      }
+    });
+  </script>
 </body>
 </html>
