@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
     <meta charset="UTF-8">
-    <title>Cờ Vây 9x9 - Thi Đấu Chuẩn</title>
+    <title>Cờ Vây - Thi Đấu Chuẩn</title>
     <style>
         body {
             background-color: #18181f;
@@ -42,6 +42,12 @@
             align-items: center;
             gap: 6px;
         }
+        .rank-badge {
+            width: 24px;
+            height: 24px;
+            object-fit: contain;
+            vertical-align: middle;
+        }
         .clock-box {
             background: #14141b;
             padding: 6px 14px;
@@ -74,7 +80,7 @@
             max-height: 78vh;
             border-radius: 8px;
         }
-        button {
+        button, select {
             padding: 7px 13px;
             border: none;
             border-radius: 6px;
@@ -82,11 +88,15 @@
             cursor: pointer;
             transition: 0.2s;
         }
+        select {
+            background: #2b2b36;
+            color: #f5b041;
+            border: 1px solid #f5b041;
+        }
         button:hover { opacity: 0.88; }
         .btn-pass { background: #f39c12; color: #000; }
         .btn-resign { background: #e74c3c; color: #fff; }
 
-        /* Nút Setting cố định ở góc dưới bên phải */
         .setting-fab {
             position: fixed;
             bottom: 18px;
@@ -110,7 +120,6 @@
             transform: rotate(45deg) scale(1.08);
         }
 
-        /* Khung Setting nổi trực tiếp trên trang (nhúng index2.html) */
         .setting-modal {
             position: fixed;
             bottom: 80px;
@@ -157,9 +166,19 @@
 <body>
 
     <div class="hud">
-        <div class="stat-box" id="playerLabel">Chế độ: Chơi thử 2 người</div>
-        <div class="clock-box clock-active" id="clockBlack">⚫ Đen: 05:00</div>
-        <div class="clock-box" id="clockWhite">⚪ Trắng: 05:00</div>
+        <div class="stat-box" id="playerLabel">
+            <img id="myRankImg" class="rank-badge" src="/rank/1.png" alt="Rank">
+            <span id="playerText">Chế độ: Chơi thử 2 người</span>
+        </div>
+
+        <select id="offlineModeSelect" onchange="changeOfflineMode(this.value)" title="Chọn kích thước bàn cờ & thời gian">
+            <option value="9">Bàn 9x9 (8 phút)</option>
+            <option value="13">Bàn 13x13 (40 phút)</option>
+            <option value="19">Bàn 19x19 (2 tiếng)</option>
+        </select>
+
+        <div class="clock-box clock-active" id="clockBlack">⚫ Đen: 08:00</div>
+        <div class="clock-box" id="clockWhite">⚪ Trắng: 08:00</div>
         <div class="stat-box">Tù binh — Đen: <strong id="blackCap">0</strong> | Trắng: <strong id="whiteCap">0</strong></div>
         <button class="btn-pass" onclick="handlePass()">Bỏ Lượt (Pass)</button>
         <button class="btn-resign" onclick="handleResign()">Đầu Hàng</button>
@@ -167,10 +186,8 @@
 
     <canvas id="goCanvas" width="900" height="900"></canvas>
 
-    <!-- Nút mở bảng Setting góc dưới bên phải -->
     <button class="setting-fab" onclick="toggleSettingPanel()" title="Cài đặt cá nhân">⚙️</button>
 
-    <!-- Cửa sổ Setting nổi tại chỗ (không tách ra cửa sổ rời) -->
     <div class="setting-modal hidden" id="settingModal">
         <div class="setting-modal-header">
             <span id="settingOwnerLabel">⚙️ Cài đặt cá nhân</span>
@@ -191,7 +208,37 @@
     <script>
         const canvas = document.getElementById('goCanvas');
         const ctx = canvas.getContext('2d');
-        const GRID_SIZE = 9;
+
+        const BOARD_CONFIGS = {
+            9: {
+                gridSize: 9,
+                timeSec: 8 * 60,
+                komi: 6.5,
+                margin: 110,
+                cols: ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I'],
+                hoshi: [[2, 2], [6, 2], [4, 4], [2, 6], [6, 6]]
+            },
+            13: {
+                gridSize: 13,
+                timeSec: 40 * 60,
+                komi: 6.5,
+                margin: 90,
+                cols: ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'J', 'K', 'L', 'M', 'N'],
+                hoshi: [[3, 3], [9, 3], [6, 6], [3, 9], [9, 9]]
+            },
+            19: {
+                gridSize: 19,
+                timeSec: 120 * 60,
+                komi: 7.5,
+                margin: 72,
+                cols: ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T'],
+                hoshi: [
+                    [3, 3], [9, 3], [15, 3],
+                    [3, 9], [9, 9], [15, 9],
+                    [3, 15], [9, 15], [15, 15]
+                ]
+            }
+        };
 
         const username = sessionStorage.getItem('go_username') || 'guest';
         const roomId = sessionStorage.getItem('go_roomId');
@@ -200,21 +247,64 @@
         const isOnline = Boolean(sessionStorage.getItem('go_username') && roomId && typeof io !== 'undefined');
         const socket = isOnline ? io() : null;
 
-        // Khóa lưu cài đặt RIÊNG BIỆT cho từng tài khoản người chơi
-        const USER_PREFIX = `go_cfg_${username}_`;
+        let selectedSize = Number(sessionStorage.getItem('go_gridSize') || 9);
+        if (!BOARD_CONFIGS[selectedSize]) selectedSize = 9;
+
+        let GRID_SIZE = BOARD_CONFIGS[selectedSize].gridSize;
+        let INITIAL_TIME = Number(sessionStorage.getItem('go_initialTime') || BOARD_CONFIGS[selectedSize].timeSec);
+        let KOMI = BOARD_CONFIGS[selectedSize].komi;
+        let MARGIN = BOARD_CONFIGS[selectedSize].margin;
+        let BOARD_PX = canvas.width - MARGIN * 2;
+        let STEP = BOARD_PX / (GRID_SIZE - 1);
+        let STONE_RADIUS = STEP * 0.45;
+        let COLS_LABEL = BOARD_CONFIGS[selectedSize].cols;
+        let HOSHI_POINTS = BOARD_CONFIGS[selectedSize].hoshi;
+
+        function applyBoardDimensions(size, customTimeSec) {
+            const cfg = BOARD_CONFIGS[size] || BOARD_CONFIGS[9];
+            GRID_SIZE = cfg.gridSize;
+            INITIAL_TIME = customTimeSec || cfg.timeSec;
+            KOMI = cfg.komi;
+            MARGIN = cfg.margin;
+            BOARD_PX = canvas.width - MARGIN * 2;
+            STEP = BOARD_PX / (GRID_SIZE - 1);
+            STONE_RADIUS = STEP * 0.45;
+            COLS_LABEL = cfg.cols;
+            HOSHI_POINTS = cfg.hoshi;
+            document.title = `Cờ Vây ${GRID_SIZE}x${GRID_SIZE} - Thi Đấu Chuẩn`;
+        }
+
+        applyBoardDimensions(selectedSize, INITIAL_TIME);
+
+        function getRankImgPath(score) {
+            const s = Number(score) || 0;
+            if (s >= 60) return '/rank/7.png';
+            if (s >= 45) return '/rank/6.png';
+            if (s >= 30) return '/rank/5.png';
+            if (s >= 20) return '/rank/4.png';
+            if (s >= 10) return '/rank/3.png';
+            if (s >= 4)  return '/rank/2.png';
+            return '/rank/1.png';
+        }
+
+        const savedScore = Number(sessionStorage.getItem('go_score') || 0);
+        document.getElementById('myRankImg').src = sessionStorage.getItem('go_rankImg') || getRankImgPath(savedScore);
 
         if (isOnline) {
-            document.getElementById('playerLabel').innerText = `Bạn: ${username} (${myColor === 1 ? 'Đen' : 'Trắng'}) vs ${opponent}`;
+            document.getElementById('offlineModeSelect').classList.add('hidden');
+            document.getElementById('playerText').innerText = `Bạn: ${username} (${myColor === 1 ? 'Đen' : 'Trắng'}) vs ${opponent} [${GRID_SIZE}x${GRID_SIZE}]`;
+        } else {
+            document.getElementById('offlineModeSelect').value = String(GRID_SIZE);
         }
+
+        const USER_PREFIX = `go_cfg_${username}_`;
         document.getElementById('settingOwnerLabel').innerText = `⚙️ Cài đặt riêng: ${username}`;
 
-        // --- MỞ / ĐÓNG BẢNG SETTING ĐỘC LẬP CHO TỪNG TÀI KHOẢN ---
         function toggleSettingPanel() {
             const modal = document.getElementById('settingModal');
             const frame = document.getElementById('settingFrame');
             const isHidden = modal.classList.contains('hidden');
             if (isHidden) {
-                // Truyền tên tài khoản vào URL để index2.html tải đúng cấu hình riêng của người đó
                 const targetUrl = `/index2.html?user=${encodeURIComponent(username)}`;
                 if (!frame.src.includes(targetUrl)) {
                     frame.src = targetUrl;
@@ -225,7 +315,6 @@
             }
         }
 
-        // --- HỆ THỐNG CÀI ĐẶT RIÊNG (ÂM LƯỢNG, NHẠC NỀN, BACKGROUND) ---
         let sfxVolume = 1.0;
         let bgmVolume = 0.6;
         const bgmPlayer = document.getElementById('bgmPlayer');
@@ -242,9 +331,7 @@
 
             const savedBgmData = localStorage.getItem(USER_PREFIX + 'bgmData');
             if (savedBgmData) {
-                if (bgmPlayer.src !== savedBgmData) {
-                    bgmPlayer.src = savedBgmData;
-                }
+                if (bgmPlayer.src !== savedBgmData) bgmPlayer.src = savedBgmData;
                 bgmPlayer.play().catch(() => {});
             } else {
                 bgmPlayer.pause();
@@ -252,14 +339,9 @@
             }
 
             const savedBgImg = localStorage.getItem(USER_PREFIX + 'bgImg');
-            if (savedBgImg) {
-                document.body.style.backgroundImage = `url('${savedBgImg}')`;
-            } else {
-                document.body.style.backgroundImage = 'none';
-            }
+            document.body.style.backgroundImage = savedBgImg ? `url('${savedBgImg}')` : 'none';
         }
 
-        // Nhận tín hiệu cập nhật trực tiếp từ iframe index2.html (chỉ áp dụng nếu đúng tài khoản của tab này)
         window.addEventListener('message', (event) => {
             if (event.data && event.data.type === 'GO_SETTINGS_UPDATED') {
                 if (!event.data.user || event.data.user === username) {
@@ -270,7 +352,6 @@
 
         applyPersonalSettings();
 
-        // --- ÂM THANH ĐẶT QUÂN ---
         const moveAudio = new Audio('/sound.mp3');
         moveAudio.preload = 'auto';
         let audioUnlocked = false;
@@ -301,9 +382,7 @@
                 moveAudio.volume = sfxVolume;
                 moveAudio.currentTime = 0;
                 const p = moveAudio.play();
-                if (p !== undefined) {
-                    p.catch(() => playSynthClick());
-                }
+                if (p !== undefined) p.catch(() => playSynthClick());
             } catch (e) {
                 playSynthClick();
             }
@@ -332,7 +411,6 @@
             } catch (err) {}
         }
 
-        // --- TRẠNG THÁI VÁN CỜ & ĐỒNG HỒ 5 PHÚT ---
         let board = Array.from({ length: GRID_SIZE }, () => Array(GRID_SIZE).fill(0));
         let prevBoard = null;
         let currentTurn = 1;
@@ -341,13 +419,37 @@
         let passCount = 0;
         let isGameOver = false;
 
-        let timeLeft = { 1: 300, 2: 300 };
+        let timeLeft = { 1: INITIAL_TIME, 2: INITIAL_TIME };
         let lastTickTime = Date.now();
-        const LOCAL_STATE_KEY = 'go_local_match_state_v2';
+        const LOCAL_STATE_KEY = 'go_local_match_state_v3';
+
+        function changeOfflineMode(newSizeStr) {
+            if (isOnline) return;
+            const newSize = Number(newSizeStr);
+            if (!BOARD_CONFIGS[newSize]) return;
+            if (!confirm(`Đổi sang bàn ${newSize}x${newSize} sẽ tạo ván mới. Tiếp tục?`)) {
+                document.getElementById('offlineModeSelect').value = String(GRID_SIZE);
+                return;
+            }
+            applyBoardDimensions(newSize);
+            board = Array.from({ length: GRID_SIZE }, () => Array(GRID_SIZE).fill(0));
+            prevBoard = null;
+            currentTurn = 1;
+            captures = { 1: 0, 2: 0 };
+            lastMove = null;
+            passCount = 0;
+            isGameOver = false;
+            timeLeft = { 1: INITIAL_TIME, 2: INITIAL_TIME };
+            lastTickTime = Date.now();
+            localStorage.removeItem(LOCAL_STATE_KEY);
+            updateUI();
+            drawBoard();
+        }
 
         function saveOfflineState() {
             if (isOnline || isGameOver) return;
             localStorage.setItem(LOCAL_STATE_KEY, JSON.stringify({
+                gridSize: GRID_SIZE,
                 board, prevBoard, currentTurn, captures, lastMove, passCount,
                 timeLeft, savedAt: Date.now()
             }));
@@ -359,14 +461,16 @@
                 const raw = localStorage.getItem(LOCAL_STATE_KEY);
                 if (!raw) return;
                 const st = JSON.parse(raw);
-                if (st && st.board) {
+                if (st && st.board && BOARD_CONFIGS[st.gridSize]) {
+                    applyBoardDimensions(st.gridSize);
+                    document.getElementById('offlineModeSelect').value = String(st.gridSize);
                     board = st.board;
                     prevBoard = st.prevBoard;
                     currentTurn = st.currentTurn || 1;
                     captures = st.captures || { 1: 0, 2: 0 };
                     lastMove = st.lastMove || null;
                     passCount = st.passCount || 0;
-                    timeLeft = st.timeLeft || { 1: 300, 2: 300 };
+                    timeLeft = st.timeLeft || { 1: INITIAL_TIME, 2: INITIAL_TIME };
                     const elapsed = (Date.now() - (st.savedAt || Date.now())) / 1000;
                     timeLeft[currentTurn] = Math.max(0, timeLeft[currentTurn] - elapsed);
                 }
@@ -377,8 +481,12 @@
 
         function formatTime(sec) {
             const s = Math.max(0, Math.ceil(sec));
-            const m = Math.floor(s / 60);
+            const h = Math.floor(s / 3600);
+            const m = Math.floor((s % 3600) / 60);
             const r = s % 60;
+            if (h > 0) {
+                return `${h}:${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
+            }
             return `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
         }
 
@@ -422,7 +530,7 @@
                     const isWin = myColor !== currentTurn;
                     showEndScreen(
                         isWin ? 'CHIẾN THẮNG! (+1 ĐIỂM)' : 'THẤT BẠI!',
-                        `${currentTurn === 1 ? 'Quân Đen' : 'Quân Trắng'} đã hết 5 phút thi đấu!`,
+                        `${currentTurn === 1 ? 'Quân Đen' : 'Quân Trắng'} đã hết thời gian thi đấu!`,
                         isWin
                     );
                     setTimeout(exitMatch, 3500);
@@ -430,25 +538,17 @@
                     const winnerText = currentTurn === 1 ? 'QUÂN TRẮNG THẮNG!' : 'QUÂN ĐEN THẮNG!';
                     showEndScreen(
                         winnerText,
-                        `${currentTurn === 1 ? 'Quân Đen' : 'Quân Trắng'} đã hết thời gian 5 phút!`,
+                        `${currentTurn === 1 ? 'Quân Đen' : 'Quân Trắng'} đã hết thời gian thi đấu!`,
                         true
                     );
                 }
             }
         }, 250);
 
-        // --- TẢI VÂN GỖ WOOD.PNG & VẼ BÀN CỜ 9x9 ---
         const woodImg = new Image();
         let woodLoaded = false;
         woodImg.onload = () => { woodLoaded = true; drawBoard(); };
         woodImg.src = '/wood.png';
-
-        const MARGIN = 115;
-        const BOARD_PX = canvas.width - MARGIN * 2;
-        const STEP = BOARD_PX / (GRID_SIZE - 1);
-        const STONE_RADIUS = STEP * 0.44;
-        const COLS_LABEL = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I'];
-        const HOSHI_POINTS = [[2, 2], [6, 2], [4, 4], [2, 6], [6, 6]];
 
         let hoverPoint = null;
 
@@ -507,7 +607,7 @@
             ctx.lineWidth = 2.5;
             ctx.strokeRect(MARGIN, MARGIN, BOARD_PX, BOARD_PX);
 
-            ctx.lineWidth = 1.6;
+            ctx.lineWidth = GRID_SIZE === 19 ? 1.3 : 1.6;
             for (let i = 1; i < GRID_SIZE - 1; i++) {
                 const pos = MARGIN + i * STEP;
                 ctx.beginPath();
@@ -522,23 +622,26 @@
             }
 
             ctx.fillStyle = '#1a120b';
+            const hoshiRadius = GRID_SIZE === 19 ? 4.2 : 5.5;
             for (const [hc, hr] of HOSHI_POINTS) {
                 const pt = getCoord(hc, hr);
                 ctx.beginPath();
-                ctx.arc(pt.x, pt.y, 5.5, 0, Math.PI * 2);
+                ctx.arc(pt.x, pt.y, hoshiRadius, 0, Math.PI * 2);
                 ctx.fill();
             }
 
-            ctx.font = 'bold 20px Arial';
+            const fontSize = GRID_SIZE === 19 ? 16 : 20;
+            const labelOffset = GRID_SIZE === 19 ? 34 : 45;
+            ctx.font = `bold ${fontSize}px Arial`;
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
             for (let i = 0; i < GRID_SIZE; i++) {
                 const pos = MARGIN + i * STEP;
-                ctx.fillText(COLS_LABEL[i], pos, MARGIN - 45);
-                ctx.fillText(COLS_LABEL[i], pos, MARGIN + BOARD_PX + 45);
+                ctx.fillText(COLS_LABEL[i], pos, MARGIN - labelOffset);
+                ctx.fillText(COLS_LABEL[i], pos, MARGIN + BOARD_PX + labelOffset);
                 const rowNum = String(GRID_SIZE - i);
-                ctx.fillText(rowNum, MARGIN - 45, pos);
-                ctx.fillText(rowNum, MARGIN + BOARD_PX + 45, pos);
+                ctx.fillText(rowNum, MARGIN - labelOffset, pos);
+                ctx.fillText(rowNum, MARGIN + BOARD_PX + labelOffset, pos);
             }
             ctx.restore();
 
@@ -556,7 +659,7 @@
 
                         if (lastMove && lastMove.col === c && lastMove.row === r) {
                             ctx.beginPath();
-                            ctx.arc(pt.x, pt.y, STONE_RADIUS * 0.24, 0, Math.PI * 2);
+                            ctx.arc(pt.x, pt.y, STONE_RADIUS * 0.25, 0, Math.PI * 2);
                             ctx.fillStyle = '#e74c3c';
                             ctx.fill();
                         }
@@ -577,7 +680,7 @@
 
             if (col >= 0 && col < GRID_SIZE && row >= 0 && row < GRID_SIZE) {
                 const pt = getCoord(col, row);
-                if (Math.hypot(x - pt.x, y - pt.y) <= STEP * 0.75) {
+                if (Math.hypot(x - pt.x, y - pt.y) <= STEP * 0.72) {
                     return { col, row };
                 }
             }
@@ -623,7 +726,6 @@
             }
         });
 
-        // --- LUẬT CỜ VÂY CHUẨN ---
         const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
         const cloneBoard = (b) => b.map(r => [...r]);
         const isSameBoard = (b1, b2) => b1 && b2 && JSON.stringify(b1) === JSON.stringify(b2);
@@ -756,7 +858,7 @@
             }
             return {
                 blackTotal: blackTerritory + captures[1],
-                whiteTotal: whiteTerritory + captures[2] + 6.5
+                whiteTotal: whiteTerritory + captures[2] + KOMI
             };
         }
 
@@ -779,7 +881,7 @@
                     localStorage.removeItem(LOCAL_STATE_KEY);
                     const res = calculateTerritoryScore();
                     const winText = res.blackTotal > res.whiteTotal ? 'QUÂN ĐEN THẮNG!' : 'QUÂN TRẮNG THẮNG!';
-                    showEndScreen(winText, `Đất + Tù binh — Đen: ${res.blackTotal} | Trắng: ${res.whiteTotal} (gồm 6.5 Komi)`, true);
+                    showEndScreen(winText, `Đất + Tù binh — Đen: ${res.blackTotal} | Trắng: ${res.whiteTotal} (gồm ${KOMI} Komi)`, true);
                 } else {
                     alert(`${currentTurn === 1 ? 'Đen' : 'Trắng'} đã bỏ lượt!`);
                     currentTurn = currentTurn === 1 ? 2 : 1;
@@ -824,8 +926,21 @@
 
         if (isOnline) {
             socket.emit('joinGameRoom', { roomId, username });
+            socket.emit('getPlayerProfile', username);
+
+            socket.on('playerProfile', ({ score, rank }) => {
+                if (rank && rank.img) {
+                    document.getElementById('myRankImg').src = rank.img;
+                    sessionStorage.setItem('go_rankImg', rank.img);
+                    sessionStorage.setItem('go_score', score);
+                }
+            });
 
             socket.on('syncBoard', (game) => {
+                if (game.gridSize && game.gridSize !== GRID_SIZE) {
+                    applyBoardDimensions(game.gridSize);
+                    document.getElementById('playerText').innerText = `Bạn: ${username} (${myColor === 1 ? 'Đen' : 'Trắng'}) vs ${opponent} [${GRID_SIZE}x${GRID_SIZE}]`;
+                }
                 const isNewMove = game.lastMove && (!lastMove || game.lastMove.col !== lastMove.col || game.lastMove.row !== lastMove.row);
                 board = game.board;
                 currentTurn = game.turn;
@@ -847,10 +962,16 @@
 
             socket.on('invalidMove', (msg) => alert(msg));
 
-            socket.on('matchOver', ({ winner, reason, winnerNewScore }) => {
+            socket.on('matchOver', ({ winner, reason, winnerNewScore, rank }) => {
                 const isWin = winner === username;
                 showEndScreen(isWin ? 'CHIẾN THẮNG! (+1 ĐIỂM)' : 'THẤT BẠI!', reason, isWin);
-                if (isWin) sessionStorage.setItem('go_score', winnerNewScore);
+                if (isWin) {
+                    sessionStorage.setItem('go_score', winnerNewScore);
+                    if (rank && rank.img) {
+                        sessionStorage.setItem('go_rankImg', rank.img);
+                        document.getElementById('myRankImg').src = rank.img;
+                    }
+                }
                 setTimeout(exitMatch, 3500);
             });
         }
